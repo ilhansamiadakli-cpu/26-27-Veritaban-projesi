@@ -1,60 +1,68 @@
-# 🏨 Otel Rezervasyon ve Konaklama Yönetim Sistemi
+# Otel Rezervasyon ve Konaklama Yönetim Sistemi
 
-Bu depo, **Veritabanı Yönetim Sistemleri** dersi dönem projesi kapsamında geliştirilen **Otel Rezervasyon ve Konaklama Yönetim Sistemi**'nin veritabanı mimarisini, backend API servislerini ve kullanıcı arayüzünü içermektedir.
+Veritabanı dersi projesi kapsamında geliştirilen tek otel odaklı rezervasyon, check-in/check-out, ek hizmet, temizlik, yönetim ve raporlama uygulaması.
 
----
+## Teknoloji Yığını
 
-## 👥 Proje Ekibi
-* **Yusuf Sercan İşçi** - 455142 
-* **İlhan Sami Adaklı** - 455116
+- **Veritabanı:** MySQL 8.0 (`InnoDB`, `utf8mb4_0900_ai_ci`, `+03:00`)
+- **Backend:** Java 21 (Temurin LTS), Spring Boot 3.5.16, Maven Wrapper (`./mvnw`), Spring Data JPA + JDBC, Spring Security (JWT HS256), Springdoc OpenAPI
+- **Frontend:** React 18, Vite 6, TypeScript 5, Tailwind CSS 3, TanStack Query 5, Recharts 2, MSW 2
+- **E-posta (Yerel):** Mailpit (SMTP `1025`, Web UI `http://localhost:8025`)
 
----
+## Yerel Kurulum Özeti (MySQL 8.0 + Mailpit)
 
-## 🛠️ Teknoloji Yığını (Tech Stack)
-* **Veritabanı (DBMS):** MySQL Server 8.0 & MySQL Workbench
-* **Backend:** Spring Boot (Java)
-* **Frontend:** [HTML5, CSS3, JavaScript / React]
-* **Veritabanı Tasarım Aracı:** dbdiagram.io
-* **API Test & Dokümantasyon:** Swagger / Postman
+1. **MySQL 8.0 (`my.cnf`):** `[mysqld]` bölümüne aşağıdaki ayarları ekleyin ve servisi yeniden başlatın (`brew services restart mysql`):
 
----
+   ```ini
+   [mysqld]
+   character-set-server = utf8mb4
+   collation-server = utf8mb4_0900_ai_ci
+   default-time-zone = '+03:00'
+   log_bin_trust_function_creators = 1
+   ```
 
-## 📌 Proje Kapsamı ve Veritabanı Gereksinimleri
+2. **Veritabanı Kullanıcısı (tek seferlik, `root` ile):**
 
-Proje, 3NF normalizasyon kurallarına uygun olarak tasarlanan ilişkisel şema üzerinde çalışmaktadır.
+   ```sql
+   CREATE USER IF NOT EXISTS 'otel_app'@'localhost' IDENTIFIED BY 'otel_app123';
+   GRANT ALL PRIVILEGES ON otel_db.* TO 'otel_app'@'localhost';
+   GRANT ALL PRIVILEGES ON otel_db_test.* TO 'otel_app'@'localhost';
+   FLUSH PRIVILEGES;
+   ```
 
-### 1. Temel Tablolar (En az 13 Tablo)
-1. `OdaTipi`: Kapasite, açıklama, temel fiyat
-2. `Oda`: Numara, kat, oda tipi, durum (boş, dolu, temizlikte, bakımda)
-3. `SezonFiyati`: Oda tipi, başlangıç-bitiş tarihi, gecelik fiyat
-4. `Misafir`: Ad, soyad, TC/pasaport, telefon, e-posta, doğum tarihi
-5. `Kullanici`: Kimlik doğrulama, roller (misafir, resepsiyon, yönetici)
-6. `Personel`: Görev, işe giriş tarihi
-7. `Rezervasyon`: Tarihler, kişi sayısı, rezervasyon durumu
-8. `Konaklama`: Check-in / check-out gerçekleşme zamanları
-9. `EkHizmet`: Hizmet adı, birim fiyat
-10. `KonaklamaHizmeti`: Alınan ek hizmetler, adet, tarih
-11. `Odeme`: Tutar, ödeme türü, işlem tarihi
-12. `TemizlikKaydi`: Oda, görevli personel, temizlik durumu
-13. `IslemLog`: Tetikleyicilerle tutulan denetim günlüğü
+3. **Mailpit:**
 
----
+   ```bash
+   brew install mailpit
+   mailpit
+   ```
 
-### 2. Kritik İş Kuralları & Veritabanı Nesneleri
-* **Çakışan Rezervasyon Engeli (TRIGGER):** Aynı odanın çakışan tarihlerde çift rezerve edilmesi veritabanı seviyesinde engellenir.
-* **Oda Durum Yönetimi (TRIGGER):** Check-in işleminde oda "dolu", check-out işleminde "temizlikte" yapılır.
-* **Denetim Günlüğü (TRIGGER):** Rezervasyon ve ödeme hareketleri `IslemLog` tablosuna otomatik loglanır.
-* **Saklı Prosedürler (STORED PROCEDURE):**
-  * Boş oda sorgulama (tarih aralığı ve oda tipine göre)
-  * Toplam konaklama tutarı hesaplama (sezon fiyatları + ek hizmetler)
-  * Aylık doluluk oranı ve gelir raporu üretme
-* **Görünümler (VIEW):** Günlük giriş/çıkış listesi ve oda temizlik takip ekranları.
-* **İşlem Güvenliği (TRANSACTION):** Check-out süreci tek bir transaction içinde işletilerek veri tutarlılığı güvenceye alınır (ROLLBACK/COMMIT).
+   Web arayüzü: `http://localhost:8025` · SMTP portu: `1025`
 
----
+## Veritabanını Sıfırlama
 
-## 📂 Dizin Yapısı
-* `/odev1`: Ders sonu ödevi (Hastane Otomasyonu ER Şeması ve SQL betikleri)
-* `/database`: Otel projesine ait DDL betikleri, Trigger, Stored Procedure ve örnek test verileri
-* `/backend`: REST API kaynak kodları
-* `/frontend`: Kullanıcı ve yönetim paneli arayüz kodları
+Şema, fonksiyon/prosedür, trigger, view ve seed verilerini sıfırdan yüklemek için:
+
+```bash
+./database/reset_db.sh otel_db
+```
+
+Test veritabanı için:
+
+```bash
+./database/reset_db.sh otel_db_test
+```
+
+## Sık Kullanılan Komutlar (`Makefile`)
+
+- `make db-reset` — `otel_db` veritabanını sıfırlar
+- `make db-test-reset` — `otel_db_test` veritabanını sıfırlar
+- `make test-db` — `database/tests/10…40` SQL testlerini sırayla çalıştırır
+- `make test-be` — Backend birim ve entegrasyon testlerini (`./mvnw -q verify`) çalıştırır
+- `make run-be` — Backend uygulamasını başlatır
+- `make check-fe` — Frontend tip, lint ve build kontrolünü (`npm run check`) çalıştırır
+- `make run-fe` — Frontend geliştirme sunucusunu başlatır
+- `make mailpit` — Yerel Mailpit sunucusunu başlatır
+- `make todo-check` — Kodda `TODO|FIXME|XXX` taraması yapar
+
+> **Güvenlik Notu:** Yapılandırmadaki varsayılan JWT secret değeri yalnızca yerel geliştirme içindir; üretim ortamında kullanılmamalıdır.

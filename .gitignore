@@ -1,5 +1,7 @@
 # Java & Spring Boot
 target/
+backend/target/
+backend/logs/
 *.class
 *.jar
 *.war
@@ -7,10 +9,13 @@ target/
 
 # Frontend (Node / React)
 node_modules/
+frontend/node_modules/
 dist/
+frontend/dist/
 build/
 .env
 .env.local
+frontend/.env.local
 
 # Veritabanı Yedek & Log Dosyaları
 *.bak
@@ -23,3 +28,7 @@ build/
 *.iml
 .DS_Store
 Thumbs.db
+
+# Diğer
+logs/
+*.log
