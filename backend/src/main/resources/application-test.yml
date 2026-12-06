@@ -1,0 +1,8 @@
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:3306/otel_db_test?connectionTimeZone=SERVER&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true
+    username: otel_app
+    password: otel_app123
+app:
+  mail:
+    enabled: false

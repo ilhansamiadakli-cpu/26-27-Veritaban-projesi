@@ -1,0 +1,41 @@
+server:
+  port: 8080
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:3306/otel_db?connectionTimeZone=SERVER&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true
+    username: otel_app
+    password: otel_app123
+    hikari:
+      maximum-pool-size: 10
+      auto-commit: true
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+    properties:
+      hibernate.format_sql: false
+  sql:
+    init:
+      mode: never
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    default-property-inclusion: always
+  mail:
+    host: localhost
+    port: 1025
+    properties:
+      mail.smtp.auth: false
+      mail.smtp.starttls.enable: false
+app:
+  jwt:
+    secret: ${JWT_SECRET:ZGV2LXNlY3JldC1rZXktZW4tYXotMzItYnl0ZS1vbG1hbGktb3RlbC1wcm9qZXNp}
+    expiration-minutes: 480
+  mail:
+    from: "Otel Rezervasyon <rezervasyon@otel.local>"
+    enabled: true
+  cors:
+    allowed-origins: http://localhost:5173
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
