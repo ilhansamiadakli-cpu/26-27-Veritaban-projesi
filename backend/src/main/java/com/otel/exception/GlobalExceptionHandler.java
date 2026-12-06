@@ -68,6 +68,19 @@ public class GlobalExceptionHandler {
                 .body(ApiError.of(ErrorCode.ERR_DOGRULAMA, null, request.getRequestURI()));
     }
 
+    @ExceptionHandler(FieldValidationException.class)
+    public ResponseEntity<ApiError> handleFieldValidation(
+            FieldValidationException ex, HttpServletRequest request) {
+        List<AlanHatasi> alanHatalari = ex.getAlanHatalari();
+        String alanlar = alanHatalari.stream()
+                .map(AlanHatasi::alan)
+                .distinct()
+                .collect(Collectors.joining(","));
+        log.info("event=VALIDATION_FAILED path={} alanlar={}", request.getRequestURI(), alanlar);
+        return ResponseEntity.badRequest()
+                .body(ApiError.ofValidation(request.getRequestURI(), alanHatalari));
+    }
+
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ApiError> handleBusiness(BusinessException ex, HttpServletRequest request) {
         ErrorCode code = ex.getErrorCode();
