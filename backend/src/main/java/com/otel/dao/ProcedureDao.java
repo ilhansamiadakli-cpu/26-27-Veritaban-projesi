@@ -1,5 +1,6 @@
 package com.otel.dao;
 
+import com.otel.dto.response.AylikRaporDto;
 import com.otel.dto.response.HesapDto;
 import com.otel.dto.response.MusaitOdaDto;
 import com.otel.entity.enums.OdemeTuru;
@@ -21,6 +22,7 @@ import org.springframework.stereotype.Repository;
 public class ProcedureDao {
 
     private static final String SQL_SP_BOS_ODALAR = "CALL sp_bos_odalar(?, ?, ?, ?)";
+    private static final String SQL_SP_AYLIK_RAPOR = "CALL sp_aylik_rapor(?)";
     private static final String SQL_FN_ODA_UCRETI = "SELECT fn_oda_ucreti(?, ?, ?)";
 
     private final JdbcTemplate jdbcTemplate;
@@ -125,6 +127,23 @@ public class ProcedureDao {
                 .addValue("p_odeme_turu", odemeTuru.name(), Types.VARCHAR);
         Map<String, Object> out = spCheckout.execute(params);
         return toInt(out.get("p_odeme_id"));
+    }
+
+    public List<AylikRaporDto> aylikRapor(Integer yil) {
+        return jdbcTemplate.query(
+                SQL_SP_AYLIK_RAPOR,
+                new Object[]{yil},
+                new int[]{Types.INTEGER},
+                (rs, rowNum) -> new AylikRaporDto(
+                        rs.getInt("ay"),
+                        rs.getInt("gun_sayisi"),
+                        rs.getInt("kapasite_gece"),
+                        rs.getInt("dolu_gece"),
+                        rs.getBigDecimal("doluluk_orani"),
+                        rs.getInt("odeme_adedi"),
+                        rs.getBigDecimal("gelir")
+                )
+        );
     }
 
     private static Integer toInt(Object val) {
