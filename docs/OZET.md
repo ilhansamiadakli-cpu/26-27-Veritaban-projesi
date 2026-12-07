@@ -176,3 +176,110 @@ Tüm iş kuralı hataları `SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = <kod>` ile
 
 ### 5. "3NF diyorsunuz ama `konaklama_hizmeti` tablosunda `birim_fiyat` sütunu var, `rezervasyon` tablosunda ise tutar yok — bu çelişki değil mi?"
 **Cevap:** Hayır, ikisi de 3NF'nin doğru uygulamasıdır. `rezervasyon` tutarı mevcut oda tipi ve sezon fiyatlarından **her an türetilebilir** olduğu için tabloda saklanmaz (`fn_oda_ucreti` ile hesaplanır). Buna karşılık `konaklama_hizmeti.birim_fiyat`, `ek_hizmet.birim_fiyat`'a fonksiyonel bağımlı değildir; hizmetin *satıldığı andaki* tarihsel fiyatıdır. Yarın kahvaltı fiyatı 350₺'den 450₺'ye çıkarsa, dünkü misafirin faturasının değişmemesi için satış anındaki fiyatın o satırda saklanması zorunludur.
+
+
+---
+
+# Faz 2 — Backend & REST API Mimarisi
+
+Bu bölüm, **Spring Boot 3.5 (Java 21)** tabanlı backend katmanının (`backend/src/main/java/com/otel/...`) mimari kararlarını, güvenlik akışını, veritabanı hata eşleme mekanizmasını, transaction sınırlarını ve asenkron e-posta bildirimini sözlü savunmada net biçimde anlatmak için hazırlanmıştır. Tüm **A1–A3 (Kimlik)**, **B1–B7 (Misafir)**, **C1–C13 (Resepsiyon)**, **D1–D8 (Yönetici)** uç noktaları ile **Mailpit e-posta servisi** toplam **62 test (35 unit + 27 entegrasyon)** ile `otel_db_test` üzerinde doğrulanmıştır.
+
+---
+
+## 1. Katmanlı Mimari (Controller → Service → DAO/JDBC)
+
+Backend kesin sorumluluk sınırlarına sahip üç ana katmandan oluşur:
+
+| Katman | Paket | Sorumluluğu | Yapmadıkları |
+|---|---|---|---|
+| **Controller** | `controller/`, `controller/admin/` | HTTP isteğini karşılar, `@Valid` ile DTO doğrulamasını tetikler, `@PreAuthorize` ile rol kontrolü yapar, `@AuthenticationPrincipal AppPrincipal` bilgisini alıp **tek bir** servis metodunu çağırır ve `ResponseEntity<*Dto>` döner. | İş kuralı, `if/else` akış kontrolü, DAO/SQL çağrısı veya `try/catch` içermez. |
+| **Service** | `service/`, `service/admin/` | İş kurallarını (yaş ≥ 18, geçmişe rezervasyon yasağı K13, iptal sahiplik/tarih kuralları K14, kat görevlisi kontrolü C11), transaction sınırlarını (`@Transactional` / `NOT_SUPPORTED`) ve uygulama olaylarını (`RezervasyonOnaylandiEvent`) yönetir. | HTTP kavramı (`ResponseEntity`, `HttpServletRequest`) ve SQL cümlesi içermez. |
+| **DAO (JDBC)** | `dao/` | `JdbcTemplate` ve `SimpleJdbcCall` ile tüm tablo CRUD işlemlerini, görünüm (`v_*`) okumalarını, fonksiyon (`fn_oda_ucreti`) ve saklı yordam (`sp_*`) çağrılarını yürütür; `ResultSet`'i doğrudan Java `record` DTO'larına eşler. | İş kuralı ve rol kontrolü yapmaz. |
+
+### Neden ORM/Hibernate Yerine Saf JDBC (`JdbcTemplate` / `SimpleJdbcCall`) Seçildi?
+1. **Trigger ve SP ile Tam Uyum:** Projemizde çakışma, kapasite, oda durumu geçişleri ve denetim logları MySQL trigger/SP katmanındadır. Hibernate'in birinci seviye önbelleği (persistence context) ve kirli-kontrol (dirty checking) mekanizması, bir trigger'ın veya `sp_checkout`'un veritabanında değiştirdiği satırla çelişip bayat veri okuyabilir ya da eski `oda.durum` değerini geri yazabilir. Saf JDBC ile her sorgu doğrudan veritabanının güncel durumunu okur/yazar.
+2. **OUT Parametreli Prosedürlerde Kararlılık:** `sp_checkin`, `sp_konaklama_tutar` ve `sp_checkout` gibi `OUT` parametreli saklı yordamlar Spring Data `@Procedure` yerine `SimpleJdbcCall` + `.withoutProcedureColumnMetaDataAccess()` + açık `declareParameters(...)` ile deterministik biçimde çağrılır.
+3. **Şeffaf SQL ve Sıfır Sihir:** `ddl-auto: none` ve `open-in-view: false` ayarlarıyla Hibernate şemaya dokunmaz; her uç noktanın veritabanında tam olarak hangi SQL'i çalıştırdığı tek bakışta okunabilir.
+
+### SQL Injection Koruması ve DTO Ayrımı
+- **Parametreli Sorgular:** Tüm SQL cümleleri DAO sınıflarında `private static final String` sabitleri olarak tanımlanır ve kullanıcıdan gelen her değer yalnızca `?` yer tutucularıyla (`PreparedStatement` / `Types.*`) bağlanır. String birleştirmeyle SQL kurulmaz; dolayısıyla SQL Injection mümkün değildir.
+- **DTO Ayrımı (Java `record`):** İstekler `dto/request/*` (Bean Validation anotasyonlarıyla: `@NotBlank`, `@Min`, `@DecimalMin`, `@Pattern`), yanıtlar ise `dto/response/*` altında değişmez (immutable) Java `record` sınıflarıdır. Veritabanı satırları veya parola özeti (`sifre_hash`) hiçbir zaman doğrudan JSON olarak dışarı sızdırılmaz; alan adları `SPEC.md §6.6` ve `frontend/src/api/types.ts` ile birebir eşleşir.
+
+---
+
+## 2. Güvenlik ve JWT Akışı
+
+Sistem **tamamen durumsuz (stateless)** bir güvenlik mimarisi kullanır: sunucu tarafında `HttpSession` açılmaz (`SessionCreationPolicy.STATELESS`), CSRF devre dışıdır ve her korumalı istek `Authorization: Bearer <token>` başlığıyla doğrulanır.
+
+### İstek Doğrulama Sırası (`SecurityConfig` → `JwtAuthFilter` → `JwtService`)
+1. **`SecurityConfig`:** Yalnızca `/api/auth/register`, `/api/auth/login`, Swagger (`/swagger-ui/**`, `/v3/api-docs/**`) ve `/actuator/health` uç noktalarına `permitAll` verir; geri kalan tüm uç noktalar `authenticated()` zorunluluğundadır. `@EnableMethodSecurity` ile metot düzeyinde `@PreAuthorize` aktiftir.
+2. **`JwtAuthFilter` (`OncePerRequestFilter`):** `UsernamePasswordAuthenticationFilter` öncesinde çalışır. `Bearer ` token'ı çıkarır ve `JwtService.parseAndValidate(token)` ile **HS256** imzasını ve son kullanma süresini (480 dk) doğrular.
+   - Geçerliyse token içindeki claim'lerden `AppPrincipal(id, kullaniciAdi, rol, misafirId, personelId, adSoyad)` nesnesini oluşturur, `ROLE_<rol>` yetkisiyle `SecurityContextHolder`'a yerleştirir ve MDC'ye `user` ile `rol` alanlarını yazar.
+   - Token yoksa, bozuksa veya süresi dolmuşsa `RestAuthEntryPoint` devreye girer; `event=JWT_REJECTED` loguyla standart **401 `ERR_KIMLIK`** JSON yanıtı döner.
+3. **`BCryptPasswordEncoder(10)`:** Parolalar veritabanında asla düz metin saklanmaz; kayıt (`register`) ve personel hesabı oluşturmada BCrypt (cost=10) ile özetlenir, girişte `passwordEncoder.matches(...)` ile doğrulanır.
+
+### 3 Rol ve IDOR (Yetkisiz Kayıt Erişimi) Engeli
+- **Rol Koruması:** Her controller metodunda açık `@PreAuthorize` bulunur:
+  - `MISAFIR`: B1–B7 + C3 (kendi rezervasyonu)
+  - `RESEPSIYON`: B1–B3, B6, C1–C13
+  - `YONETICI`: Resepsiyon yetkileri + D1–D8 (`/api/admin/**`)
+  - Yetkisiz rol denemesinde `RestAccessDeniedHandler` veya `GlobalExceptionHandler` **`403 ERR_YETKISIZ`** döner ve `event=ACCESS_DENIED` loglar.
+- **IDOR Engeli (`misafirId` / `personelId` Claim'i):** İstemci istek gövdesinde veya URL'de kendi `misafirId` ya da `personelId` değerini **asla göndermez**. Rezervasyon oluşturma (`B4`), rezervasyonlarım (`B5`), geçmiş konaklamalar (`B7`) ve check-in/out (`C5`/`C9`) işlemlerinde kimlik doğrudan JWT'den çözülen `AppPrincipal` üzerinden alınır. Bir misafir başkasının rezervasyonunu görüntülemeye (`C3`) veya iptal etmeye (`B6`) kalkışırsa servis katmanı `principal.misafirId().equals(existing.misafirId())` kontrolüyle `AccessDeniedException` (403) fırlatır.
+
+---
+
+## 3. Hata Yönetimi (`SqlErrorTranslator` & `GlobalExceptionHandler`)
+
+Tüm 4xx ve 5xx hataları istemciye tek ve öngörülebilir bir `ApiError` JSON yapısında döner:
+`{ timestamp, status, kod, mesaj, detay, path, alanHatalari }`.
+
+### Veritabanı Hatalarının Tek Merkezden Çevrimi
+1. **`SqlErrorTranslator`:** Spring'in fırlattığı `DataAccessException` / `PersistenceException` istisnasının `getCause()` zincirini dolaşarak alttaki `java.sql.SQLException` nesnesini bulur.
+   - `SQLState == "45000"` ise `SQLException.getErrorCode()` (`MYSQL_ERRNO`: `50001`–`50042`) değerini `ErrorCode.fromErrno(errno)` ile eşler ve `MESSAGE_TEXT` içindeki `": "` sonrasını `detay` olarak ayıklar. Eşleme metne değil sayısal hata koduna dayanır.
+   - Standart MySQL kısıt hatalarını da aynı merkezde çevirir: `1062` → **409 `ERR_TEKRAR_KAYIT`**, `1451` → **409 `ERR_KAYIT_KULLANIMDA`**, `1452` → **400 `ERR_GECERSIZ_REFERANS`**, `3819` → **400 `ERR_KISIT_IHLALI`**, `1406` → **400 `ERR_DEGER_COK_UZUN`**.
+2. **`GlobalExceptionHandler` (`@RestControllerAdvice`):**
+   - Bean Validation (`MethodArgumentNotValidException`) ve servis alan doğrulamaları (`FieldValidationException`) → **400 `ERR_DOGRULAMA`** + dolu `alanHatalari` listesi (`event=VALIDATION_FAILED`).
+   - `BusinessException` / `NotFoundException` / `AccessDeniedException` → ilgili HTTP kodu (400/403/404/409).
+   - Veritabanı iş kuralı hataları → `event=DB_RULE_BLOCKED` (`WARN`) + HTTP 400/404/409; kısıt hataları → `event=DB_CONSTRAINT` (`WARN`).
+   - Beklenmeyen hatalar → `event=UNEXPECTED_ERROR` (`ERROR`, stack trace yalnız sunucu logunda) + istemciye detay sızdırmadan **500 `ERR_SUNUCU`**.
+
+### `RequestIdFilter` ve Yapısal MDC Loglama
+- `RequestIdFilter` (`@Order(Ordered.HIGHEST_PRECEDENCE)`) her HTTP isteğinde gelen `X-Request-Id` başlığını alır (yoksa 8 karakterlik UUID üretir), `MDC.put("traceId", ...)` ile bağlama koyar ve yanıta `X-Request-Id` başlığı olarak ekler.
+- `JwtAuthFilter` aynı MDC'ye `user` ve `rol` ekler; yanıt bittiğinde `finally` bloğu `event=REQ_DONE method=... path=... status=... ms=...` satırını basar ve `MDC.clear()` ile temizler. Böylece bir isteğin tüm log satırları (HTTP, TX, DB hatası, hatta asenkron mail) tek `traceId` üzerinden uçtan uca izlenebilir.
+
+---
+
+## 4. Transaction ve Asenkron E-posta (`@Transactional(NOT_SUPPORTED)` & Mailpit)
+
+### `sp_checkin` ve `sp_checkout` Neden `@Transactional(propagation = Propagation.NOT_SUPPORTED)` Kullanır?
+- `sp_checkin` ve `sp_checkout` saklı yordamları kendi `START TRANSACTION / COMMIT / ROLLBACK` yaşam döngülerini MySQL içinde yönetir.
+- MySQL'de açık bir dış transaction varken `START TRANSACTION` çalıştırmak, **dış transaction'ı örtük olarak (implicit) `COMMIT` eder** ve atomikliği bozar.
+- Bu nedenle `KonaklamaService` sınıf düzeyinde `@Transactional` taşımaz; `checkin` ve `checkout` metotları `@Transactional(propagation = Propagation.NOT_SUPPORTED)` ile işaretlenir. Böylece Spring bu çağrılar için ayrı bir transaction açmaz, kontrolü tamamen saklı yordama bırakır.
+- Ayrıca bu metotlar çağrı öncesi `event=TX_BEGIN`, başarıda `event=TX_COMMIT`, `DataAccessException` yakalandığında ise `SqlErrorTranslator` ile kodu çözüp `event=TX_ROLLBACK` logladıktan sonra istisnayı yeniden fırlatır.
+
+### Asenkron E-posta Bildirimi ve Hata İzolasyonu (`Mailpit`)
+1. **Olay Yayımlama:** Resepsiyon bir rezervasyonu onayladığında (`PUT /api/rezervasyonlar/{id}/onayla`), `RezervasyonService.approve` (`@Transactional`) veritabanını `ONAYLI` yaptıktan sonra `ApplicationEventPublisher` ile `RezervasyonOnaylandiEvent(rezervasyonId)` yayımlar.
+2. **`AFTER_COMMIT` + `@Async` Dinleyici:** `RezervasyonMailListener`, `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)` ve `@Async` anotasyonlarına sahiptir. Bu iki anotasyon birlikte iki garanti verir:
+   - Onay transaction'ı veritabanında **kesin olarak `COMMIT` edilmeden** e-posta tetiklenmez (rollback olursa hayalet mail gitmez).
+   - E-posta gönderimi ayrı bir iş parçacığında (`mail-async-*`) çalışır; HTTP yanıtını geciktirmez.
+3. **MDC Kopyalama (`AsyncConfig`):** `ThreadPoolTaskExecutor` üzerine eklenen `TaskDecorator`, ana istek iş parçacığındaki MDC haritasını (`traceId`, `user`, `rol`) asenkron iş parçacığına kopyalar ve iş bitiminde `MDC.clear()` yapar.
+4. **SMTP Hata Koruması:** `MailService.onayMailiGonder`, `v_rezervasyon_detay` görünümünden Türkçe HTML içeriği (GG.AA.YYYY tarih, `tr-TR` ₺ tutar, giriş/çıkış saatleri) oluşturup yerel **Mailpit** (`localhost:1025`) üzerinden gönderir. Başarıda maskeli adresle (`m***@ornek.com`) `event=MAIL_SENT` loglar; SMTP kapalı olsa bile `try/catch` istisnayı yutar ve yalnızca `event=MAIL_FAILED` (`ERROR`) loglar — veritabanındaki onay işlemi asla etkilenmez. Test profilinde (`application-test.yml`) `app.mail.enabled=false` olarak kapalıdır.
+
+---
+
+## 5. Sunumda Hocanın Sorabileceği 5 Backend Sorusu ve Net Cevapları
+
+### 1. "Neden Session yerine Stateless JWT kullandınız? Bir misafir başka bir misafirin rezervasyonunu iptal etmeye çalışırsa ne olur?"
+**Cevap:** REST API ile React SPA'yı birbirinden bağımsız tutmak ve sunucu belleğinde oturum durumu tutmamak için stateless HS256 JWT kullandık. Her istekte `JwtAuthFilter` token'ı doğrulayıp `AppPrincipal` içindeki `misafirId` ve `rol` bilgilerini güvenlik bağlamına yazar. İstek gövdesinden `misafirId` alınmaz; `misafir02` başkasının rezervasyonunu iptal etmeye (`PUT /api/rezervasyonlar/{id}/iptal`) çalıştığında `RezervasyonService` sahip kontrolünden geçemez, `AccessDeniedException` fırlatılır ve istemciye `403 ERR_YETKISIZ` döner.
+
+### 2. "Projede Spring Data JPA varken neden DAO katmanında `JdbcTemplate` ve `SimpleJdbcCall` kullandınız?"
+**Cevap:** Bu bir veritabanı yönetim sistemleri projesi; iş kurallarının ve hesaplamaların tek doğruluk kaynağı MySQL trigger, fonksiyon, view ve saklı yordamlarıdır. Saf JDBC ile hem `sp_bos_odalar`, `sp_konaklama_tutar`, `sp_checkin`, `sp_checkout`, `sp_aylik_rapor` ve `v_*` görünümlerini doğrudan, ek soyutlama veya önbellek bayatlaması riski olmadan çağırıyoruz, hem de tüm sorgular `?` parametreli `PreparedStatement` ile SQL Injection'a karşı tamamen korunuyor.
+
+### 3. "`KonaklamaService.checkout` metodunda neden `@Transactional(propagation = Propagation.NOT_SUPPORTED)` kullandınız?"
+**Cevap:** Çünkü `sp_checkout` saklı yordamı kendi içinde `START TRANSACTION`, `COMMIT` ve hata anında `ROLLBACK` yönetiyor. Eğer Spring dışarıda bir transaction açsaydı, MySQL `START TRANSACTION` gördüğü anda dış transaction'ı örtük olarak `COMMIT` ederdi ve transaction sınırı bozulurdu. `NOT_SUPPORTED` ile Spring'in bu metot için transaction açmamasını garanti edip atomikliği doğrudan veritabanı prosedürüne bırakıyoruz.
+
+### 4. "Rezervasyon onayında e-posta göndermek için neden `@TransactionalEventListener(AFTER_COMMIT)` ve `@Async` kullandınız? Mailpit kapalıysa onay iptal olur mu?"
+**Cevap:** Onay işlemi başarısız olup rollback olursa misafire yanlışlıkla "onaylandı" maili gitmemesi için `AFTER_COMMIT` kullandık; SMTP gecikmesi resepsiyon ekranını kilitlemesin diye `@Async` ile arka plana aldık. `MailService` içindeki `try/catch` tüm SMTP hatalarını yakalayıp yalnızca `event=MAIL_FAILED` loglar ve yeniden fırlatmaz; dolayısıyla Mailpit kapalı olsa bile rezervasyon veritabanında `ONAYLI` olarak kalır (`MailIT` ile doğrulandı).
+
+### 5. "MySQL'den gelen `50001` veya `50042` hata kodları kullanıcıya anlaşılır Türkçe mesaja nasıl dönüşüyor?"
+**Cevap:** Controller veya servislerde tek tek `try/catch` yazmıyoruz. Veritabanından fırlatılan `SQLException` tek merkezde `GlobalExceptionHandler` → `SqlErrorTranslator` bileşenine düşer. Çevirmen `SQLState == "45000"` gördüğünde hata mesajı metnine değil doğrudan sayısal `MYSQL_ERRNO` koduna bakar (`50001` → `409 ERR_CAKISMA`, `50042` → `409 ERR_ODEME_TUTARI`, `1451` → `409 ERR_KAYIT_KULLANIMDA`) ve `ErrorCode` enum'undaki Türkçe mesajla standart `ApiError` JSON yanıtını üretir.
