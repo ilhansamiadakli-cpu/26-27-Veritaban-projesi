@@ -11,12 +11,14 @@ import com.otel.exception.BusinessException;
 import com.otel.exception.ErrorCode;
 import com.otel.exception.FieldValidationException;
 import com.otel.exception.NotFoundException;
+import com.otel.mail.RezervasyonOnaylandiEvent;
 import com.otel.security.AppPrincipal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,11 +29,17 @@ public class RezervasyonService {
     private final RezervasyonDao rezervasyonDao;
     private final ViewDao viewDao;
     private final Clock clock;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public RezervasyonService(RezervasyonDao rezervasyonDao, ViewDao viewDao, Clock clock) {
+    public RezervasyonService(
+            RezervasyonDao rezervasyonDao,
+            ViewDao viewDao,
+            Clock clock,
+            ApplicationEventPublisher eventPublisher) {
         this.rezervasyonDao = rezervasyonDao;
         this.viewDao = viewDao;
         this.clock = clock;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -87,6 +95,7 @@ public class RezervasyonService {
         }
 
         rezervasyonDao.approveRezervasyon(rezervasyonId);
+        eventPublisher.publishEvent(new RezervasyonOnaylandiEvent(rezervasyonId));
         return viewDao.findRezervasyonDetayById(rezervasyonId)
                 .orElseThrow(() -> new NotFoundException("Rezervasyon bulunamadı: #" + rezervasyonId));
     }
