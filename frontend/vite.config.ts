@@ -9,4 +9,14 @@ export default defineConfig({
       '/api': 'http://localhost:8080',
     },
   },
+  build: {
+    chunkSizeWarningLimit: 600,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          recharts: ['recharts'],
+        },
+      },
+    },
+  },
 });

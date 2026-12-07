@@ -5,7 +5,6 @@ import { AuthProvider } from './auth/AuthContext';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import { getRoleHomePath, useAuth } from './auth/useAuth';
 import { AppLayout } from './components/AppLayout';
-import { PlaceholderPage } from './pages/PlaceholderPage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { RegisterPage } from './pages/auth/RegisterPage';
 import { GecmisPage } from './pages/misafir/GecmisPage';
@@ -15,6 +14,13 @@ import { BugunPage } from './pages/resepsiyon/BugunPage';
 import { KonaklamaPage } from './pages/resepsiyon/KonaklamaPage';
 import { OdaDurumPage } from './pages/resepsiyon/OdaDurumPage';
 import { RezervasyonlarPage } from './pages/resepsiyon/RezervasyonlarPage';
+import { EkHizmetlerPage } from './pages/yonetici/EkHizmetlerPage';
+import { IslemLogPage } from './pages/yonetici/IslemLogPage';
+import { OdaTipleriPage } from './pages/yonetici/OdaTipleriPage';
+import { OdalarPage } from './pages/yonetici/OdalarPage';
+import { PersonelPage } from './pages/yonetici/PersonelPage';
+import { RaporlarPage } from './pages/yonetici/RaporlarPage';
+import { SezonFiyatlariPage } from './pages/yonetici/SezonFiyatlariPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -75,69 +81,14 @@ export function App() {
 
             <Route element={<ProtectedRoute allowedRoles={['YONETICI']} />}>
               <Route path="/yonetici" element={<AppLayout />}>
-                <Route
-                  index
-                  element={
-                    <PlaceholderPage
-                      title="Yönetici — Aylık Raporlar"
-                      description="Aylık doluluk ve gelir grafikleri ekranı bir sonraki adımda eklenecektir."
-                    />
-                  }
-                />
-                <Route
-                  path="odalar"
-                  element={
-                    <PlaceholderPage
-                      title="Yönetici — Odalar"
-                      description="Oda CRUD ve BOS↔BAKIMDA durum yönetimi ekranı."
-                    />
-                  }
-                />
-                <Route
-                  path="oda-tipleri"
-                  element={
-                    <PlaceholderPage
-                      title="Yönetici — Oda Tipleri"
-                      description="Oda tipi CRUD ekranı."
-                    />
-                  }
-                />
-                <Route
-                  path="sezon-fiyatlari"
-                  element={
-                    <PlaceholderPage
-                      title="Yönetici — Sezon Fiyatları"
-                      description="Sezon fiyatı tanımlama ve güncelleme ekranı."
-                    />
-                  }
-                />
-                <Route
-                  path="ek-hizmetler"
-                  element={
-                    <PlaceholderPage
-                      title="Yönetici — Ek Hizmetler"
-                      description="Ek hizmet kataloğu CRUD ekranı."
-                    />
-                  }
-                />
-                <Route
-                  path="personel"
-                  element={
-                    <PlaceholderPage
-                      title="Yönetici — Personel"
-                      description="Personel ve kullanıcı hesabı yönetim ekranı."
-                    />
-                  }
-                />
-                <Route
-                  path="islem-loglari"
-                  element={
-                    <PlaceholderPage
-                      title="Yönetici — İşlem Logları"
-                      description="Veritabanı denetim kayıtları ekranı."
-                    />
-                  }
-                />
+                <Route index element={<RaporlarPage />} />
+                <Route path="raporlar" element={<RaporlarPage />} />
+                <Route path="odalar" element={<OdalarPage />} />
+                <Route path="oda-tipleri" element={<OdaTipleriPage />} />
+                <Route path="sezon-fiyatlari" element={<SezonFiyatlariPage />} />
+                <Route path="ek-hizmetler" element={<EkHizmetlerPage />} />
+                <Route path="personel" element={<PersonelPage />} />
+                <Route path="islem-loglari" element={<IslemLogPage />} />
               </Route>
             </Route>
 
