@@ -11,6 +11,10 @@ import { RegisterPage } from './pages/auth/RegisterPage';
 import { GecmisPage } from './pages/misafir/GecmisPage';
 import { OdaAraPage } from './pages/misafir/OdaAraPage';
 import { RezervasyonlarimPage } from './pages/misafir/RezervasyonlarimPage';
+import { BugunPage } from './pages/resepsiyon/BugunPage';
+import { KonaklamaPage } from './pages/resepsiyon/KonaklamaPage';
+import { OdaDurumPage } from './pages/resepsiyon/OdaDurumPage';
+import { RezervasyonlarPage } from './pages/resepsiyon/RezervasyonlarPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -61,33 +65,11 @@ export function App() {
 
             <Route element={<ProtectedRoute allowedRoles={['RESEPSIYON', 'YONETICI']} />}>
               <Route path="/resepsiyon" element={<AppLayout />}>
-                <Route
-                  index
-                  element={
-                    <PlaceholderPage
-                      title="Resepsiyon — Bugün"
-                      description="Bugünkü giriş ve çıkış hareketleri ekranı bir sonraki adımda eklenecektir."
-                    />
-                  }
-                />
-                <Route
-                  path="rezervasyonlar"
-                  element={
-                    <PlaceholderPage
-                      title="Resepsiyon — Rezervasyonlar"
-                      description="Rezervasyon filtreleme, onaylama ve iptal ekranı."
-                    />
-                  }
-                />
-                <Route
-                  path="odalar"
-                  element={
-                    <PlaceholderPage
-                      title="Resepsiyon — Oda Durumu"
-                      description="Oda durum panosu ve temizlik kaydı ekranı."
-                    />
-                  }
-                />
+                <Route index element={<BugunPage />} />
+                <Route path="bugun" element={<BugunPage />} />
+                <Route path="rezervasyonlar" element={<RezervasyonlarPage />} />
+                <Route path="konaklama/:id" element={<KonaklamaPage />} />
+                <Route path="odalar" element={<OdaDurumPage />} />
               </Route>
             </Route>
 
