@@ -60,6 +60,37 @@ public class RezervasyonService {
         return viewDao.findRezervasyonDetayByMisafirId(principal.misafirId());
     }
 
+    @Transactional(readOnly = true)
+    public List<RezervasyonDto> listFiltered(RezervasyonDurum durum, LocalDate tarih) {
+        return viewDao.findRezervasyonDetayFiltered(durum, tarih);
+    }
+
+    @Transactional(readOnly = true)
+    public RezervasyonDto getById(Integer rezervasyonId, AppPrincipal principal) {
+        RezervasyonDto existing = viewDao.findRezervasyonDetayById(rezervasyonId)
+                .orElseThrow(() -> new NotFoundException("Rezervasyon bulunamadı: #" + rezervasyonId));
+
+        if (principal.rol() == Rol.MISAFIR
+                && (principal.misafirId() == null || !principal.misafirId().equals(existing.misafirId()))) {
+            throw new AccessDeniedException("Başka bir misafirin rezervasyonunu görüntüleyemezsiniz.");
+        }
+        return existing;
+    }
+
+    @Transactional
+    public RezervasyonDto approve(Integer rezervasyonId) {
+        RezervasyonDto existing = viewDao.findRezervasyonDetayById(rezervasyonId)
+                .orElseThrow(() -> new NotFoundException("Rezervasyon bulunamadı: #" + rezervasyonId));
+
+        if (existing.durum() != RezervasyonDurum.BEKLEMEDE) {
+            throw new BusinessException(ErrorCode.ERR_DURUM_GECISI);
+        }
+
+        rezervasyonDao.approveRezervasyon(rezervasyonId);
+        return viewDao.findRezervasyonDetayById(rezervasyonId)
+                .orElseThrow(() -> new NotFoundException("Rezervasyon bulunamadı: #" + rezervasyonId));
+    }
+
     @Transactional
     public RezervasyonDto cancel(Integer rezervasyonId, AppPrincipal principal) {
         RezervasyonDto existing = viewDao.findRezervasyonDetayById(rezervasyonId)

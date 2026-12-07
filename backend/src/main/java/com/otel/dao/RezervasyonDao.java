@@ -24,6 +24,12 @@ public class RezervasyonDao {
              WHERE id = ?
             """;
 
+    private static final String SQL_UPDATE_DURUM_ONAYLI = """
+            UPDATE rezervasyon
+               SET durum = 'ONAYLI'
+             WHERE id = ?
+            """;
+
     private final JdbcTemplate jdbcTemplate;
 
     public RezervasyonDao(JdbcTemplate jdbcTemplate) {
@@ -52,5 +58,9 @@ public class RezervasyonDao {
 
     public int cancelRezervasyon(Integer rezervasyonId) {
         return jdbcTemplate.update(SQL_UPDATE_DURUM_IPTAL, rezervasyonId);
+    }
+
+    public int approveRezervasyon(Integer rezervasyonId) {
+        return jdbcTemplate.update(SQL_UPDATE_DURUM_ONAYLI, rezervasyonId);
     }
 }
