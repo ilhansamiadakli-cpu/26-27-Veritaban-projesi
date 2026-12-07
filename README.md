@@ -1,68 +1,125 @@
 # Otel Rezervasyon ve Konaklama Yönetim Sistemi
 
-Veritabanı dersi projesi kapsamında geliştirilen tek otel odaklı rezervasyon, check-in/check-out, ek hizmet, temizlik, yönetim ve raporlama uygulaması.
+Veritabanı Yönetim Sistemleri dersi projesi kapsamında geliştirilen, tek otel odaklı tam yığın (full-stack) rezervasyon, check-in/check-out, ek hizmet, temizlik, yönetim, grafik raporlama ve e-posta bildirim uygulaması.
+
+## Öne Çıkan Özellikler
+
+- **3NF Veritabanı Mimarisi (`database/`):** 13 normalleştirilmiş `InnoDB` tablosu, 1 gece-bazlı fiyat fonksiyonu (`fn_oda_ucreti`), 6 saklı yordam (`sp_rezervasyon_kontrol`, `sp_bos_odalar`, `sp_konaklama_tutar`, `sp_aylik_rapor`, `sp_checkin`, `sp_checkout`), 14 tetikleyici (çakışma, sezon çakışma, oda durum geçişleri ve JSON denetim logları) ve 4 görünüm (`v_*`).
+- **Atomik Check-out & Eşzamanlılık Koruması:** `sp_rezervasyon_kontrol` içinde `FOR UPDATE` / `FOR SHARE` ile yarış koşulu önlemi; `sp_checkout` içinde `START TRANSACTION` / `ROLLBACK` / `RESIGNAL` ile hatalı ödemede tüm değişikliklerin (oda durumu ve `islem_log` dahil) geri alınması.
+- **Katmanlı REST API (`backend/`):** Controller → Service → DAO (`JdbcTemplate` / `SimpleJdbcCall`), stateless HS256 JWT kimlik doğrulama, 3 rol (`MISAFIR`, `RESEPSIYON`, `YONETICI`), IDOR koruması, tek merkezden MySQL hata çevirimi (`50001`–`50042`, `1062`, `1451`) ve `@TransactionalEventListener(AFTER_COMMIT)` + `@Async` ile Mailpit e-posta bildirimi.
+- **3 Rollü React Arayüzü (`frontend/`):** Misafir oda arama/rezervasyon/geçmiş, Resepsiyon bugün panosu/onay/check-in/hesap/check-out/oda temizlik panosu, Yönetici CRUD ekranları, **Recharts** aylık doluluk (`BarChart`) ve gelir (`LineChart`) grafikleri ile `islem_log` fark inceleme ekranı.
 
 ## Teknoloji Yığını
 
-- **Veritabanı:** MySQL 8.0 (`InnoDB`, `utf8mb4_0900_ai_ci`, `+03:00`)
-- **Backend:** Java 21 (Temurin LTS), Spring Boot 3.5.16, Maven Wrapper (`./mvnw`), Spring Data JPA + JDBC, Spring Security (JWT HS256), Springdoc OpenAPI
-- **Frontend:** React 18, Vite 6, TypeScript 5, Tailwind CSS 3, TanStack Query 5, Recharts 2, MSW 2
-- **E-posta (Yerel):** Mailpit (SMTP `1025`, Web UI `http://localhost:8025`)
+| Katman | Teknolojiler |
+|---|---|
+| **Veritabanı** | MySQL 8.4 (8.0+ uyumlu, `InnoDB`, `utf8mb4_0900_ai_ci`, `+03:00`) |
+| **Backend** | Java 21 (Temurin LTS), Spring Boot 3.5.16, Maven Wrapper (`./mvnw`), Spring JDBC (`JdbcTemplate` / `SimpleJdbcCall`), Spring Security (JWT HS256), Spring Mail, Springdoc OpenAPI |
+| **Frontend** | React 18, Vite 6, TypeScript 5, Tailwind CSS 3, TanStack Query 5, Axios, Recharts 2, React Router 6, React Hot Toast |
+| **E-posta (Yerel)** | Mailpit (SMTP `1025`, Web UI `http://localhost:8025`) |
 
-## Yerel Kurulum Özeti (MySQL 8.0 + Mailpit)
+## Yerel Kurulum ve Çalıştırma
 
-1. **MySQL 8.0 (`my.cnf`):** `[mysqld]` bölümüne aşağıdaki ayarları ekleyin ve servisi yeniden başlatın (`brew services restart mysql`):
+### 1. MySQL 8.4 Yapılandırması (tek seferlik)
 
-   ```ini
-   [mysqld]
-   character-set-server = utf8mb4
-   collation-server = utf8mb4_0900_ai_ci
-   default-time-zone = '+03:00'
-   log_bin_trust_function_creators = 1
-   ```
+MySQL yapılandırma dosyanızdaki (`my.cnf`) `[mysqld]` bloğuna aşağıdaki satırları ekleyip servisi yeniden başlatın (`brew services restart mysql`):
 
-2. **Veritabanı Kullanıcısı (tek seferlik, `root` ile):**
+```ini
+[mysqld]
+character-set-server = utf8mb4
+collation-server = utf8mb4_0900_ai_ci
+default-time-zone = '+03:00'
+log_bin_trust_function_creators = 1
+```
 
-   ```sql
-   CREATE USER IF NOT EXISTS 'otel_app'@'localhost' IDENTIFIED BY 'otel_app123';
-   GRANT ALL PRIVILEGES ON otel_db.* TO 'otel_app'@'localhost';
-   GRANT ALL PRIVILEGES ON otel_db_test.* TO 'otel_app'@'localhost';
-   FLUSH PRIVILEGES;
-   ```
+Ardından `root` kullanıcısı ile uygulama hesabını ve yetkilerini oluşturun:
 
-3. **Mailpit:**
+```sql
+CREATE USER IF NOT EXISTS 'otel_app'@'localhost' IDENTIFIED BY 'otel_app123';
+GRANT ALL PRIVILEGES ON otel_db.* TO 'otel_app'@'localhost';
+GRANT ALL PRIVILEGES ON otel_db_test.* TO 'otel_app'@'localhost';
+FLUSH PRIVILEGES;
+```
 
-   ```bash
-   brew install mailpit
-   mailpit
-   ```
+### 2. Mailpit Kurulumu ve Başlatma
 
-   Web arayüzü: `http://localhost:8025` · SMTP portu: `1025`
+Rezervasyon onayında giden Türkçe HTML e-postaları canlı incelemek için ayrı bir terminalde Mailpit'i başlatın:
 
-## Veritabanını Sıfırlama
+```bash
+brew install mailpit
+mailpit
+```
 
-Şema, fonksiyon/prosedür, trigger, view ve seed verilerini sıfırdan yüklemek için:
+- **Mailpit Web UI:** `http://localhost:8025`
+- **SMTP:** `localhost:1025`
+
+### 3. Veritabanını Sıfırlama ve Seed Yükleme
+
+Şema, fonksiyon/prosedür, tetikleyici, görünüm ve deterministik örnek verileri (20 oda, 50 misafir, 200 rezervasyon) yüklemek için:
 
 ```bash
 ./database/reset_db.sh otel_db
 ```
 
-Test veritabanı için:
+Entegrasyon testleri için kullanılan test şemasını sıfırlamak için:
 
 ```bash
 ./database/reset_db.sh otel_db_test
 ```
 
-## Sık Kullanılan Komutlar (`Makefile`)
+### 4. Backend'i Başlatma
 
-- `make db-reset` — `otel_db` veritabanını sıfırlar
-- `make db-test-reset` — `otel_db_test` veritabanını sıfırlar
-- `make test-db` — `database/tests/10…40` SQL testlerini sırayla çalıştırır
-- `make test-be` — Backend birim ve entegrasyon testlerini (`./mvnw -q verify`) çalıştırır
-- `make run-be` — Backend uygulamasını başlatır
-- `make check-fe` — Frontend tip, lint ve build kontrolünü (`npm run check`) çalıştırır
-- `make run-fe` — Frontend geliştirme sunucusunu başlatır
-- `make mailpit` — Yerel Mailpit sunucusunu başlatır
-- `make todo-check` — Kodda `TODO|FIXME|XXX` taraması yapar
+```bash
+cd backend
+./mvnw spring-boot:run
+```
 
-> **Güvenlik Notu:** Yapılandırmadaki varsayılan JWT secret değeri yalnızca yerel geliştirme içindir; üretim ortamında kullanılmamalıdır.
+- **API Taban Adresi:** `http://localhost:8080`
+- **Swagger UI:** `http://localhost:8080/swagger-ui.html`
+
+### 5. Frontend'i Başlatma
+
+Yeni bir terminalde:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+- **Web Uygulaması:** `http://localhost:5173`
+
+## Demo Giriş Bilgileri
+
+Tüm demo hesapların şifresi **`Sifre123!`** olarak tanımlıdır (`database/05_seed.sql`):
+
+| Kullanıcı Adı | Şifre | Rol | Açılış Ekranı |
+|---|---|---|---|
+| `yonetici` | `Sifre123!` | `YONETICI` | `/yonetici/raporlar` (Resepsiyon ekranlarına da erişir) |
+| `resepsiyon1` | `Sifre123!` | `RESEPSIYON` | `/resepsiyon/bugun` (`resepsiyon2` de kullanılabilir) |
+| `misafir01` | `Sifre123!` | `MISAFIR` | `/misafir/ara` (`misafir02`–`misafir05` de kullanılabilir) |
+
+## Önemli Bağlantılar ve Teslim Belgeleri
+
+- **Web Arayüzü:** http://localhost:5173
+- **Swagger UI (OpenAPI):** http://localhost:8080/swagger-ui.html
+- **Mailpit Gelen Kutusu:** http://localhost:8025
+- **Mimari Özet ve 15 Savunma Sorusu:** [docs/OZET.md](docs/OZET.md)
+- **MySQL `EXPLAIN ANALYZE` İndeks Performans Kanıtları:** [docs/PERFORMANS.md](docs/PERFORMANS.md)
+- **Postman v2.1 API Koleksiyonu (49 İstek, Otomatik JWT):** [docs/otel-api.postman_collection.json](docs/otel-api.postman_collection.json)
+
+## Test ve Doğrulama Komutları (`Makefile`)
+
+| Komut | Açıklama |
+|---|---|
+| `make db-reset` | `otel_db` veritabanını sıfırlar ve seed verisini yükler |
+| `make db-test-reset` | `otel_db_test` test şemasını sıfırlar |
+| `make test-db` | `database/tests/10…40` SQL test paketini çalıştırır |
+| `make test-be` | Backend birim ve entegrasyon testlerini (`./mvnw verify`) çalıştırır |
+| `make check-fe` | Frontend TypeScript, ESLint ve Vite build kontrolünü (`npm run check`) çalıştırır |
+| `make run-be` | Backend sunucusunu başlatır |
+| `make run-fe` | Frontend geliştirme sunucusunu başlatır |
+| `make mailpit` | Yerel Mailpit sunucusunu başlatır |
+| `make todo-check` | Kod tabanında kalan işaretlemeleri tarar |
+
+> **Güvenlik Notu:** Yapılandırmadaki varsayılan JWT secret (`application.yml`) ve veritabanı parolası yalnızca yerel geliştirme ve sunum ortamı içindir; üretim ortamında ortam değişkenleriyle değiştirilmelidir.

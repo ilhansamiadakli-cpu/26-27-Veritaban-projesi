@@ -283,3 +283,123 @@ Tüm 4xx ve 5xx hataları istemciye tek ve öngörülebilir bir `ApiError` JSON 
 
 ### 5. "MySQL'den gelen `50001` veya `50042` hata kodları kullanıcıya anlaşılır Türkçe mesaja nasıl dönüşüyor?"
 **Cevap:** Controller veya servislerde tek tek `try/catch` yazmıyoruz. Veritabanından fırlatılan `SQLException` tek merkezde `GlobalExceptionHandler` → `SqlErrorTranslator` bileşenine düşer. Çevirmen `SQLState == "45000"` gördüğünde hata mesajı metnine değil doğrudan sayısal `MYSQL_ERRNO` koduna bakar (`50001` → `409 ERR_CAKISMA`, `50042` → `409 ERR_ODEME_TUTARI`, `1451` → `409 ERR_KAYIT_KULLANIMDA`) ve `ErrorCode` enum'undaki Türkçe mesajla standart `ApiError` JSON yanıtını üretir.
+
+
+---
+
+# Faz 3 & Faz 4 Özeti — Frontend, Recharts, Performans ve Postman
+
+Bu bölüm, **React 18 + Vite 6 + TypeScript 5 + Tailwind CSS 3** tabanlı kullanıcı arayüzünü, **Recharts** grafik ekranını, **MySQL `EXPLAIN ANALYZE`** indeks kanıtlarını ve **Postman v2.1** test koleksiyonunu tek çatı altında özetler.
+
+---
+
+## 1. Frontend Mimarisi (`frontend/src/`)
+
+Frontend, backend ile `SPEC.md §6.6` sözleşmesi üzerinden tip güvenli biçimde haberleşen, üç rollü bir Tek Sayfa Uygulamasıdır (SPA):
+
+- **Sözleşme ve Yardımcılar (`api/types.ts`, `lib/labels.ts`, `lib/format.ts`):**
+  - `types.ts`, backend'in Java `record` DTO'larıyla birebir aynı alan adlarını taşır; alan uyuşmazlıkları derleme anında TypeScript (`tsc --noEmit`) tarafından yakalanır.
+  - `labels.ts` tüm enum değerlerini (`BEKLEMEDE`, `TEMIZLIKTE`, `BAKIM_GEREKLI` vb.) tek merkezden Türkçe etiket ve rozet renklerine çevirir.
+  - `format.ts` tarihleri `GG.AA.YYYY` biçiminde, tutarları ise `tr-TR` para birimi (`₺`) olarak gösterir.
+- **API İstemcisi ve Interceptor (`api/client.ts`):**
+  - Tek bir `axios` örneği (`VITE_API_BASE_URL`, varsayılan `http://localhost:8080`) tüm rol API modülleri (`authApi.ts`, `misafirApi.ts`, `resepsiyonApi.ts`, `yoneticiApi.ts`) tarafından paylaşılır.
+  - **Request Interceptor:** `localStorage` (`otel_token`) içindeki JWT'yi her isteğe otomatik olarak `Authorization: Bearer <token>` başlığıyla ekler.
+  - **Response Interceptor:** Backend'in standart `ApiError` (`kod`, `mesaj`, `detay`, `alanHatalari`) yanıtını `ApiClientError` nesnesine sarar; `ErrorBox` bileşeni hem genel iş kuralı mesajını hem de alan bazlı doğrulama hatalarını kullanıcıya Türkçe gösterir.
+  - **401 Oturum Yönetimi:** Login isteği dışındaki herhangi bir çağrı `401` dönerse `otel_token` ve `otel_kullanici` temizlenir, `otel:unauthorized` olayı yayımlanır ve kullanıcı `/login` ekranına yönlendirilir.
+- **Oturum ve Rol Koruması (`auth/AuthContext.tsx`, `auth/ProtectedRoute.tsx`, `components/AppLayout.tsx`):**
+  - `AuthContext` uygulama açılışında kayıtlı token varsa `GET /api/auth/me` ile oturumu doğrular.
+  - `ProtectedRoute`, `allowedRoles` listesiyle yetkisiz rolleri kendi ana sayfasına yönlendirir; `AppLayout` navigasyon menüsünü aktif kullanıcının rolüne göre dinamik oluşturur.
+- **Veri Yönetimi:** `@tanstack/react-query` (`useQuery` / `useMutation`) ile önbellekleme, yükleme durumları ve mutasyon sonrası ilgili sorguların geçersiz kılınması (`invalidateQueries`) yönetilir; bildirimler `react-hot-toast` ile gösterilir.
+
+### 3 Rolün Ekran Akışları
+
+| Rol | Rotalar | Ekranlar ve Temel İşlevler |
+|---|---|---|
+| **Genel (Anonim)** | `/login`, `/register` | `LoginPage` (`kullaniciAdi` + şifre girişi, rolüne göre otomatik yönlendirme), `RegisterPage` (misafir kaydı, ≥ 18 yaş ve TC/Pasaport doğrulama hatalarının alan bazlı gösterimi). |
+| **Misafir** | `/misafir/ara`, `/misafir/rezervasyonlarim`, `/misafir/gecmis` | `OdaAraPage` (B1–B4: tarih/oda tipi/kişi filtresiyle müsait oda arama, `fn_oda_ucreti` fiyat teklifi ve tek tıkla rezervasyon), `RezervasyonlarimPage` (B5–B6: aktif/geçmiş rezervasyonlar ve iptal), `GecmisPage` (B7: tamamlanan konaklama fatura özetleri). |
+| **Resepsiyon** | `/resepsiyon/bugun`, `/resepsiyon/rezervasyonlar`, `/resepsiyon/konaklama/:id`, `/resepsiyon/odalar` | `BugunPage` (C1: bugünkü giriş/çıkış hareketleri, hızlı check-in/out), `RezervasyonlarPage` (C2–C4, B6: durum filtresi, onaylama — Mailpit tetikler — ve iptal), `KonaklamaPage` (C6–C9, C13: anlık hesap özeti, ek hizmet ekleme, atomik check-out ve hatalı tutarda `409 ERR_ODEME_TUTARI` gösterimi), `OdaDurumPage` (C10–C12: 20 odalık durum panosu ve kat görevlisi seçerek temizlik/bakım bildirimi). |
+| **Yönetici** | `/yonetici/raporlar`, `/yonetici/odalar`, `/yonetici/oda-tipleri`, `/yonetici/sezon-fiyatlari`, `/yonetici/ek-hizmetler`, `/yonetici/personel`, `/yonetici/islem-loglari` (+ tüm Resepsiyon ekranları) | `RaporlarPage` (D7 + Recharts grafikleri), `OdalarPage` & `OdaTipleriPage` (D1–D3: CRUD + `BOS ↔ BAKIMDA` geçişi, `1451`/`1062` hata gösterimi), `SezonFiyatlariPage` (D4: çakışmada `50010 ERR_SEZON_CAKISMA`), `EkHizmetlerPage` (D5), `PersonelPage` (D6: personel ve opsiyonel giriş hesabı yönetimi), `IslemLogPage` (D8: tablo filtresi ve `eskiDeger → yeniDeger` JSON farkı). |
+
+### Recharts Raporlama Ekranı (`RaporlarPage.tsx`)
+- `GET /api/admin/raporlar/aylik?yil=YYYY` uç noktasından (`sp_aylik_rapor`) gelen 12 aylık veriyi doğrudan görselleştirir; frontend tarafında doluluk veya gelir hesabı yapılmaz.
+- Üstte yıllık özet kartları (Toplam Gelir, Ödeme Adedi, Toplam Dolu Gece, Ortalama Doluluk), ortada `ResponsiveContainer` içinde **Grafik 1 (`BarChart` — Aylık Doluluk Oranı `%`)** ve **Grafik 2 (`LineChart` — Aylık Gelir `₺`)**, altta 12 satırlık detay tablosu bulunur.
+- `vite.config.ts` içindeki `manualChunks: { recharts: ['recharts'] }` ayarıyla grafik kütüphanesi ayrı bir chunk olarak paketlenerek ana bundle boyutu küçük tutulmuştur.
+
+---
+
+## 2. Veritabanı Performans Kanıtları (`docs/PERFORMANS.md`)
+
+**MySQL 8.4.11** üzerinde `otel_db_test` şemasında (`ANALYZE TABLE` sonrası) mevcut şemayı bozmadan varsayılan indeksli plan ile `IGNORE INDEX` planı karşılaştırılmıştır:
+
+| Sorgu | İndeks | İndeksli Plan → İndekssiz Plan | Maliyet Düşüşü | Taranan Satır | Hızlanma |
+|---|---|---|---|---|---|
+| **Q1** Oda çakışma (`rezervasyon`) | `idx_rez_oda_tarih` | `Index range scan` + ICP → `Table scan` | `3.86` → `20.00` (**5.2×**) | `1` → `206` | **3.6×** |
+| **Q2** Sezon fiyatı (`sezon_fiyati`) | `idx_sezon_tip_tarih` | `Index range scan (reverse)` (Sort yok) → `Table scan` + `Sort` | `1.61` → `2.05` (**1.3×**) | `1` → `18` | **1.9×** |
+| **Q3** Misafir listesi (`rezervasyon`) | `fk_rezervasyon_misafir` | `Index lookup` → `Table scan` | `0.93` → `20.90` (**22.5×**) | `9` → `206` | **4.0×** |
+| **Q4a** Log tablo+kayıt (`islem_log`) | `idx_log_tablo_kayit` | `Index lookup` → `Table scan` | `0.35` → `2.05` (**5.9×**) | `1` → `18` | **1.7×** |
+| **Q4b** Log zaman sırası (`islem_log`) | `idx_log_zaman` | `Index range scan (reverse)` (Sort yok) → `Table scan` + `Sort` | `0.71` → `0.85` (**1.2×**) | `0` → `18` | **2.7×** |
+
+- Ham `EXPLAIN ANALYZE` çıktıları `docs/PERFORMANS.md` dosyasında yer alır. Küçük örnek veride dahi maliyet ve satır sayısı düşüşü belirgindir; büyük üretim verisinde `O(log n)` B-Tree araması `O(n)` tam tablo taramasına kıyasla katlanarak avantaj sağlar.
+
+---
+
+## 3. Postman v2.1 Koleksiyonu (`docs/otel-api.postman_collection.json`)
+
+- `SPEC.md §6.6` sözleşmesindeki tüm uç noktaları **4 klasör ve 49 istek** halinde kapsar: **Auth (A1–A3)**, **Misafir (B1–B7)**, **Resepsiyon (C1–C13 + eksik ödeme `ROLLBACK` demosu)** ve **Yönetici (D1–D8 tam CRUD + rapor + log)**.
+- Koleksiyon değişkenleri: `baseUrl` (`http://localhost:8080`), `token` (otomatik dolar) ve örnek kimlik değişkenleri (`odaId`, `rezervasyonId`, `konaklamaId`, `yil` vb.).
+- **Otomatik JWT Scripti:** `Auth` klasöründeki 3 rol giriş isteği (`misafir01`, `resepsiyon1`, `yonetici`) ve `A1` kayıt isteği üzerindeki `Tests` scripti, başarılı `200`/`201` yanıtındaki `token` alanını okuyup koleksiyonun `token` değişkenine otomatik yazar; sonraki tüm korumalı istekler koleksiyon seviyesindeki `Bearer {{token}}` yetkilendirmesiyle anında çalışır.
+
+---
+
+# Hocanın Tahtada Sorabileceği 15 Kritik Soru ve Net Cevapları
+
+### Veritabanı (1–5)
+
+**1. Tasarımınızın 3NF olduğunu nasıl kanıtlıyorsunuz? `rezervasyon` tablosunda tutar yokken `konaklama_hizmeti` tablosunda neden `birim_fiyat` var?**
+- Tüm 13 tabloda tek sütunlu yapay birincil anahtar (`id`) bulunduğu için kısmi bağımlılık (2NF ihlali) yoktur; alanlar atomiktir (1NF) ve anahtar dışı sütunlar arasında geçişli bağımlılık bulunmaz (3NF). Rezervasyon tutarı mevcut sezon ve temel fiyatlardan her an türetilebildiği için tabloda saklanmaz (`fn_oda_ucreti` hesaplar). `konaklama_hizmeti.birim_fiyat` ise güncel katalog fiyatına değil, hizmetin *satıldığı ana* ait tarihsel fiyata karşılık gelir (fatura satırı ilkesi); katalog fiyatı sonradan artsa bile dünkü konaklamanın borcu değişmez.
+
+**2. Aynı odaya aynı anda iki kişi rezervasyon yaparsa veya biri 12'sinde çıkıp diğeri 12'sinde girerse çakışma trigger'ı nasıl davranır?**
+- Aralıklar `[giris_tarihi, cikis_tarihi)` yarı-açık tanımlıdır (`yeni_giris < mevcut_cikis AND yeni_cikis > mevcut_giris`); dolayısıyla 12'sinde çıkış ile 12'sinde yeni giriş çakışma sayılmaz. Eşzamanlı iki istek geldiğinde `trg_rezervasyon_bi` → `sp_rezervasyon_kontrol` önce `oda` satırını `SELECT ... FOR UPDATE` ile kilitler ve iki isteği sıraya sokar; ilk işlem commit edildikten sonra ikinci işlem `FOR SHARE` kilitli okuma ile çakışmayı görüp `50001 ERR_CAKISMA` ile reddedilir.
+
+**3. `sp_checkout` sırasında yanlış ödeme tutarı gönderilirse oda durumu (`TEMIZLIKTE`) veya `islem_log` kaydı yarım kalır mı?**
+- Hayır. `sp_checkout` tüm adımları tek `START TRANSACTION` bloğunda çalıştırır ve başında `DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;` tanımlar. Ödeme tutarı kalan borca tam eşit değilse `50042 ERR_ODEME_TUTARI` fırlatılır; handler hem `konaklama` kapanışını, hem `trg_konaklama_au`'nun odayı `TEMIZLIKTE` yapmasını, hem `odeme` satırını hem de `islem_log` kaydını tek seferde `ROLLBACK` ile geri alır (`islem_log` dahil tüm tablolar `InnoDB`'dir).
+
+**4. İki farklı sezona yayılan bir rezervasyonun (ör. Yılbaşı + Standart dönem) oda ücreti nasıl hesaplanıyor?**
+- `fn_oda_ucreti(oda_tipi_id, giris, cikis)` fonksiyonu `WITH RECURSIVE geceler` CTE'si ile `[giris, cikis)` aralığındaki her geceyi ayrı satır üretir. Her gece için `sezon_fiyati` tablosunda eşleşen dönem fiyatını arar, yoksa `COALESCE` ile `oda_tipi.temel_fiyat` değerine düşer ve tüm geceleri toplar.
+
+**5. İndekslerin gerçekten işe yaradığını nasıl doğruladınız? `EXPLAIN ANALYZE` ne gösterdi?**
+- `otel_db_test` üzerinde (MySQL 8.4.11) mevcut şemayı değiştirmeden indeksli planı `IGNORE INDEX` ile karşılaştırdık (`docs/PERFORMANS.md`). Örneğin çakışma sorgusunda `idx_rez_oda_tarih` ile `Table scan (rows=206, cost=20.00)` yerine `Index range scan + ICP (rows=1, cost=3.86)` çalıştı (**5.2×** maliyet düşüşü, **3.6×** hızlanma); sezon ve log zaman sorgularında ise ters yönlü indeks taraması (`reverse`) ile `Sort` aşaması tamamen ortadan kalktı.
+
+### Backend (6–11)
+
+**6. Neden Hibernate/JPA yerine `@Repository` + `JdbcTemplate` ve `SimpleJdbcCall` kullandınız? SQL Injection riski yok mu?**
+- İş kuralları, oda durum geçişleri ve loglar MySQL trigger ve saklı yordamlarında çalıştığı için Hibernate'in 1. seviye önbelleği ve dirty-checking mekanizması veritabanındaki gerçek durumla çelişebilirdi. Saf JDBC ile her sorgu şeffaftır ve `OUT` parametreli prosedürler (`sp_checkin`, `sp_konaklama_tutar`, `sp_checkout`) deterministik çağrılır. Tüm SQL cümleleri `?` parametreli `PreparedStatement` ile bağlandığı için SQL Injection mümkün değildir.
+
+**7. Neden sunucu oturumu (HttpSession) yerine Stateless JWT kullandınız? İstek yaşam döngüsü nasıl işler?**
+- React SPA ile REST API'yi gevşek bağlı ve ölçeklenebilir tutmak için `SessionCreationPolicy.STATELESS` seçtik. Her korumalı istekte `JwtAuthFilter`, `Authorization: Bearer <token>` başlığındaki HS256 imzasını ve süresini `JwtService` ile doğrular, `AppPrincipal` nesnesini `ROLE_<rol>` yetkisiyle `SecurityContextHolder`'a koyar; controller üzerindeki `@PreAuthorize` rol kontrolünü uygular.
+
+**8. `sp_checkin` ve `sp_checkout` çağrılarında neden `@Transactional(propagation = Propagation.NOT_SUPPORTED)` kullandınız?**
+- Bu iki saklı yordam kendi `START TRANSACTION / COMMIT / ROLLBACK` bloklarını MySQL içinde yönetir. Spring dışarıda bir transaction açsaydı MySQL, prosedür içindeki `START TRANSACTION` komutunu gördüğü anda dış transaction'ı örtük olarak `COMMIT` eder ve atomikliği bozardı. `NOT_SUPPORTED` ile Spring transaction'ını devre dışı bırakıp kontrolü tamamen saklı yordama teslim ediyoruz.
+
+**9. Rezervasyon onaylandığında e-posta nasıl gönderiliyor? Mailpit kapalıysa onay işlemi geri alınır mı?**
+- `RezervasyonService.approve` (`@Transactional`) durumu `ONAYLI` yaptıktan sonra `RezervasyonOnaylandiEvent` yayımlar. `RezervasyonMailListener`, `@TransactionalEventListener(phase = AFTER_COMMIT)` + `@Async` ile yalnızca DB commit'inden **sonra** ayrı bir iş parçacığında `MailService`'i tetikler. `MailService` SMTP hatalarını `try/catch` ile yakalayıp yalnızca `event=MAIL_FAILED` loglar; dolayısıyla Mailpit kapalı olsa bile rezervasyon veritabanında `ONAYLI` kalır ve HTTP yanıtı yavaşlamaz.
+
+**10. Veritabanından fırlatılan `50001`, `50042` veya `1451` gibi MySQL hata kodları REST API'ye nasıl çevriliyor?**
+- Controller ve servislerde dağınık `try/catch` yoktur. Tüm istisnalar `@RestControllerAdvice` (`GlobalExceptionHandler`) üzerinden `SqlErrorTranslator`'a düşer. Çevirmen `SQLException` kök nedenindeki sayısal `MYSQL_ERRNO` değerini okur (`50001` → `409 ERR_CAKISMA`, `50042` → `409 ERR_ODEME_TUTARI`, `1451` → `409 ERR_KAYIT_KULLANIMDA`, `1062` → `409 ERR_TEKRAR_KAYIT`) ve tek tip `ApiError` JSON gövdesi döner.
+
+**11. Canlı bir hatada isteğin izini loglardan uçtan uca nasıl sürüyorsunuz?**
+- `RequestIdFilter` her HTTP isteğinde `X-Request-Id` başlığını (yoksa 8 haneli UUID) SLF4J MDC'ye `traceId` olarak yazar ve yanıt başlığına ekler; `JwtAuthFilter` aynı MDC'ye `user` ve `rol` ekler. Asenkron e-posta iş parçacığında bile `AsyncConfig` içindeki `TaskDecorator` bu MDC haritasını kopyaladığı için HTTP, transaction, DB hatası ve mail logları tek `traceId` altında birleşir.
+
+### Frontend & Güvenlik (12–15)
+
+**12. Frontend'de `ProtectedRoute` ile rol koruması yapmak güvenlik için yeterli mi?**
+- Hayır; `ProtectedRoute` ve rol bazlı menü yalnızca kullanıcı deneyimi (UX) içindir, tarayıcıda aşılabilir. Gerçek güvenlik backend'de `SecurityConfig` (`authenticated()`), `JwtAuthFilter` (HS256 imza doğrulaması) ve her controller metodundaki `@PreAuthorize` anotasyonlarıyla zorunlu kılınır; yetkisiz rol doğrudan API'ye istek atsa bile `403 ERR_YETKISIZ` alır.
+
+**13. Bir misafir Postman veya tarayıcıyla başka bir misafirin rezervasyon ID'sini göndererek o kaydı görebilir veya iptal edebilir mi (IDOR)?**
+- Edemez. İstemciden asla `misafirId` veya `personelId` alınmaz; kimlik yalnızca imzalı JWT içindeki `AppPrincipal` claim'inden okunur. Tekil rezervasyon görüntüleme (`C3`) ve iptal (`B6`) işlemlerinde `RezervasyonService`, kaydın `misafirId` alanı ile `principal.misafirId()` eşitliğini doğrular; uyuşmazsa `403 ERR_YETKISIZ` fırlatır.
+
+**14. Fiyat teklifi ve check-out borcu neden frontend'de hesaplanmıyor? Kullanıcı ek hizmet fiyatını değiştirip gönderebilir mi?**
+- Fiyatlar iş mantığının tek doğruluk kaynağı olan veritabanında (`fn_oda_ucreti` ve `sp_konaklama_tutar`) hesaplanır; frontend yalnızca sunucudan gelen tutarları gösterir. Ek hizmet eklerken (`C7`) istemci yalnızca `ekHizmetId` ve `adet` gönderir; birim fiyat sunucuda `ek_hizmet` tablosundan okunup `konaklama_hizmeti.birim_fiyat` alanına kopyalanır. Check-out'ta (`C9`) ise gönderilen ödeme tutarı `sp_checkout` içinde kalan borçla birebir karşılaştırılır.
+
+**15. Kullanıcının JWT süresi dolduğunda frontend nasıl davranır? `/login` ekranında yanlış şifre girildiğinde sayfa neden sonsuz yenilenmeye girmez?**
+- `frontend/src/api/client.ts` içindeki response interceptor `401` aldığında `localStorage`'daki token ve kullanıcı bilgisini siler, `otel:unauthorized` olayını tetikler ve kullanıcıyı `/login`'e yönlendirir. Ancak bu akış `requestUrl.includes('/api/auth/login')` kontrolüyle login isteğini hariç tutar ve zaten `/login` veya `/register` rotasındaysa yeniden yönlendirme yapmaz; böylece yanlış şifre denemelerinde sonsuz döngü oluşmaz ve hata mesajı doğrudan `ErrorBox` içinde görünür.
