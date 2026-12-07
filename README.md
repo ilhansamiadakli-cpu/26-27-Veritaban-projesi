@@ -1,7 +1,7 @@
 # Otel Rezervasyon ve Konaklama Yönetim Sistemi
 
 Veritabanı Yönetim Sistemleri dersi projesi kapsamında geliştirilen, tek otel odaklı tam yığın (full-stack) rezervasyon, check-in/check-out, ek hizmet, temizlik, yönetim, grafik raporlama ve e-posta bildirim uygulaması.
-- **İlhan Sami Adaklı - 455116
+- İlhan Sami Adaklı - 455116
 - Yusuf Sercan - 455142
 
 ## Öne Çıkan Özellikler
