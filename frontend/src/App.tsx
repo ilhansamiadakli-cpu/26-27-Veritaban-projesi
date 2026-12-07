@@ -8,6 +8,9 @@ import { AppLayout } from './components/AppLayout';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { RegisterPage } from './pages/auth/RegisterPage';
+import { GecmisPage } from './pages/misafir/GecmisPage';
+import { OdaAraPage } from './pages/misafir/OdaAraPage';
+import { RezervasyonlarimPage } from './pages/misafir/RezervasyonlarimPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -49,42 +52,10 @@ export function App() {
 
             <Route element={<ProtectedRoute allowedRoles={['MISAFIR']} />}>
               <Route path="/misafir" element={<AppLayout />}>
-                <Route
-                  index
-                  element={
-                    <PlaceholderPage
-                      title="Misafir Paneli"
-                      description="Müsait oda arama, rezervasyonlarım ve geçmiş konaklamalar ekranları bir sonraki adımda eklenecektir."
-                    />
-                  }
-                />
-                <Route
-                  path="ara"
-                  element={
-                    <PlaceholderPage
-                      title="Oda Ara"
-                      description="Tarih aralığına göre müsait oda arama ve rezervasyon oluşturma ekranı."
-                    />
-                  }
-                />
-                <Route
-                  path="rezervasyonlarim"
-                  element={
-                    <PlaceholderPage
-                      title="Rezervasyonlarım"
-                      description="Aktif ve geçmiş rezervasyonlarınızı görüntüleme ve iptal ekranı."
-                    />
-                  }
-                />
-                <Route
-                  path="gecmis"
-                  element={
-                    <PlaceholderPage
-                      title="Geçmiş Konaklamalarım"
-                      description="Tamamlanmış konaklamalar ve ödeme özeti ekranı."
-                    />
-                  }
-                />
+                <Route index element={<Navigate to="/misafir/ara" replace />} />
+                <Route path="ara" element={<OdaAraPage />} />
+                <Route path="rezervasyonlarim" element={<RezervasyonlarimPage />} />
+                <Route path="gecmis" element={<GecmisPage />} />
               </Route>
             </Route>
 

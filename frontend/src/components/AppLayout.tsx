@@ -12,7 +12,6 @@ interface NavItem {
 
 const NAV_ITEMS_BY_ROLE: Record<KullaniciRol, NavItem[]> = {
   MISAFIR: [
-    { to: '/misafir', label: 'Özet', end: true },
     { to: '/misafir/ara', label: 'Oda Ara' },
     { to: '/misafir/rezervasyonlarim', label: 'Rezervasyonlarım' },
     { to: '/misafir/gecmis', label: 'Geçmişim' },
