@@ -40,7 +40,6 @@ BEGIN
   DECLARE v_cakisan INT UNSIGNED DEFAULT NULL;
   DECLARE v_msg VARCHAR(255);
 
-  -- 1) Oda satırını kilitle: aynı oda için eşzamanlı rezervasyonları sıraya sokar (yarış koşulu önlemi)
   SELECT ot.kapasite, o.durum INTO v_kapasite, v_oda_durum
     FROM oda o JOIN oda_tipi ot ON ot.id = o.oda_tipi_id
    WHERE o.id = p_oda_id
@@ -57,7 +56,6 @@ BEGIN
     SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 50005, MESSAGE_TEXT = 'ERR_ODA_BAKIMDA: bakimdaki odaya rezervasyon yapilamaz';
   END IF;
 
-  -- 2) Çakışma: [giris, cikis) yarı-açık aralık. Kilitli okuma (FOR SHARE) her zaman son commit'li veriyi görür.
   SELECT r.id INTO v_cakisan
     FROM rezervasyon r
    WHERE r.oda_id = p_oda_id
@@ -74,11 +72,10 @@ BEGIN
   END IF;
 END$$
 
--- SP-1: Boş oda arama
 CREATE PROCEDURE sp_bos_odalar(
   IN p_giris DATE,
   IN p_cikis DATE,
-  IN p_oda_tipi_id INT UNSIGNED,   -- NULL = tüm tipler
+  IN p_oda_tipi_id INT UNSIGNED,   
   IN p_kisi TINYINT UNSIGNED)
 BEGIN
   IF p_giris IS NULL OR p_cikis IS NULL OR p_cikis <= p_giris THEN
@@ -110,7 +107,6 @@ BEGIN
    ORDER BY toplam_tutar, o.oda_no;
 END$$
 
--- SP-2: Konaklama toplam tutarı (sezon fiyatları + ek hizmetler). Sadece OUT parametre döner (result set yok).
 CREATE PROCEDURE sp_konaklama_tutar(
   IN  p_konaklama_id INT UNSIGNED,
   OUT p_oda_tutari    DECIMAL(10,2),
@@ -141,7 +137,6 @@ BEGIN
   SET p_toplam = p_oda_tutari + p_hizmet_tutari;
 END$$
 
--- SP-3: Aylık doluluk ve gelir raporu (12 satır)
 CREATE PROCEDURE sp_aylik_rapor(IN p_yil SMALLINT UNSIGNED)
 BEGIN
   DECLARE v_oda_sayisi INT;
@@ -183,7 +178,6 @@ BEGIN
    ORDER BY a.ay;
 END$$
 
--- Check-in
 CREATE PROCEDURE sp_checkin(
   IN  p_rezervasyon_id INT UNSIGNED,
   IN  p_personel_id    INT UNSIGNED,
@@ -228,7 +222,6 @@ BEGIN
   COMMIT;
 END$$
 
--- TRANSACTION: Check-out
 CREATE PROCEDURE sp_checkout(
   IN  p_konaklama_id INT UNSIGNED,
   IN  p_personel_id  INT UNSIGNED,
@@ -245,13 +238,12 @@ BEGIN
   DECLARE v_msg VARCHAR(255);
   DECLARE EXIT HANDLER FOR SQLEXCEPTION
   BEGIN
-    ROLLBACK;          -- trigger etkileri (oda TEMIZLIKTE, islem_log satırları) dahil her şey geri alınır
-    RESIGNAL;          -- orijinal hata kodu/mesajı çağırana aynen iletilir
+    ROLLBACK;         
+    RESIGNAL;          
   END;
 
   START TRANSACTION;
 
-  -- Adım 0: konaklamayı kilitle ve doğrula
   SELECT k.rezervasyon_id, k.cikis_zamani INTO v_rezervasyon_id, v_cikis
     FROM konaklama k WHERE k.id = p_konaklama_id FOR UPDATE;
   IF v_rezervasyon_id IS NULL THEN
@@ -261,25 +253,21 @@ BEGIN
     SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 50041, MESSAGE_TEXT = 'ERR_ZATEN_CHECKOUT: bu konaklama icin check-out yapilmis';
   END IF;
 
-  -- Adım 1: konaklamayı kapat  (trg_konaklama_au -> oda.durum = 'TEMIZLIKTE')
   UPDATE konaklama
      SET cikis_zamani = GREATEST(NOW(), giris_zamani + INTERVAL 1 SECOND),
          cikis_personel_id = p_personel_id
    WHERE id = p_konaklama_id;
 
-  -- Adım 2: ödemeyi kaydet  (trg_odeme_ai -> islem_log)
   INSERT INTO odeme (konaklama_id, tutar, odeme_turu, odeme_zamani)
   VALUES (p_konaklama_id, p_tutar, p_odeme_turu, NOW());
   SET p_odeme_id = LAST_INSERT_ID();
 
-  -- Adım 3: hesap kapanışını doğrula (ödenen toplam == borç)
   CALL sp_konaklama_tutar(p_konaklama_id, v_oda, v_hizmet, v_toplam, v_odenen);
   IF v_odenen <> v_toplam THEN
     SET v_msg = CONCAT('ERR_ODEME_TUTARI: odenmesi gereken ', v_toplam - (v_odenen - p_tutar), ', gelen ', p_tutar);
     SIGNAL SQLSTATE '45000' SET MYSQL_ERRNO = 50042, MESSAGE_TEXT = v_msg;
   END IF;
 
-  -- Adım 4: rezervasyonu tamamla  (trg_rezervasyon_au -> islem_log)
   UPDATE rezervasyon SET durum = 'TAMAMLANDI' WHERE id = v_rezervasyon_id;
 
   COMMIT;
