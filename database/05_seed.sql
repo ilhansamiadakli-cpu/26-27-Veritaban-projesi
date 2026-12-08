@@ -1,5 +1,4 @@
 SET NAMES utf8mb4;
--- 05_seed.sql — tarihler CURDATE()'e göre göreli üretilir (yükleme günü = "bugün")
 USE otel_db;
 
 INSERT INTO oda_tipi (id, tip_adi, kapasite, aciklama, temel_fiyat) VALUES
@@ -14,7 +13,6 @@ SELECT CONCAT(FLOOR((i - 1) / 5) + 1, '0', ((i - 1) % 5) + 1),
        CASE WHEN i <= 10 THEN 1 WHEN i <= 15 THEN 2 ELSE 3 END
   FROM n;
 
--- Sezonlar: Yaz (01.06–31.08) ×1.5, Yılbaşı (20.12–05.01) ×2.0 ; Y-1, Y, Y+1 yılları için
 INSERT INTO sezon_fiyati (oda_tipi_id, sezon_adi, baslangic_tarihi, bitis_tarihi, gecelik_fiyat)
 WITH RECURSIVE yillar (y) AS (SELECT YEAR(CURDATE()) - 1 UNION ALL SELECT y + 1 FROM yillar WHERE y < YEAR(CURDATE()) + 1)
 SELECT ot.id, CONCAT('Yaz ', y.y), MAKEDATE(y.y, 1) + INTERVAL 5 MONTH, MAKEDATE(y.y, 1) + INTERVAL 8 MONTH - INTERVAL 1 DAY, ot.temel_fiyat * 1.5
@@ -45,7 +43,6 @@ SELECT ELT(1 + (i - 1) % 10, 'Ahmet','Elif','Can','Merve','Burak','Selin','Kerem
        DATE('1960-01-01') + INTERVAL (i * 211) DAY
   FROM n;
 
--- Şifre (hepsi): Sifre123!
 INSERT INTO kullanici (kullanici_adi, sifre_hash, rol, misafir_id, personel_id) VALUES
  ('yonetici',    '$2a$10$fepCiCiqN/58ZVIxeZExk.7cC.aQjwZtjSuQXcNUw63xyTFto1Ulq', 'YONETICI',   NULL, 5),
  ('resepsiyon1', '$2a$10$fepCiCiqN/58ZVIxeZExk.7cC.aQjwZtjSuQXcNUw63xyTFto1Ulq', 'RESEPSIYON', NULL, 1),
@@ -143,10 +140,8 @@ DELIMITER ;
 CALL sp_seed_rezervasyon();
 DROP PROCEDURE sp_seed_rezervasyon;
 
--- Güncel oda durumları: açık konaklamalı odalar trigger ile DOLU oldu. Diğerleri:
 UPDATE oda SET durum = 'BOS' WHERE id NOT IN (SELECT r.oda_id FROM konaklama k JOIN rezervasyon r ON r.id = k.rezervasyon_id WHERE k.cikis_zamani IS NULL);
-INSERT INTO temizlik_kaydi (oda_id, personel_id, tarih, durum) VALUES (18, 3, NOW() - INTERVAL 1 HOUR, 'BAKIM_GEREKLI'); -- oda 18 -> BAKIMDA
-UPDATE oda SET durum = 'TEMIZLIKTE' WHERE id = 19;                                                                       -- temizlik demosu
+INSERT INTO temizlik_kaydi (oda_id, personel_id, tarih, durum) VALUES (18, 3, NOW() - INTERVAL 1 HOUR, 'BAKIM_GEREKLI'); 
+UPDATE oda SET durum = 'TEMIZLIKTE' WHERE id = 19;                                                                       
 
--- Seed gürültüsünü loglardan temizle (demo sırasında yalnızca canlı işlemler görünsün)
 TRUNCATE TABLE islem_log;
