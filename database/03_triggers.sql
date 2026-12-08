@@ -1,9 +1,7 @@
 SET NAMES utf8mb4;
--- 03_triggers.sql
 USE otel_db;
 DELIMITER $$
 
--- T1: Çakışma / kapasite engeli
 CREATE TRIGGER trg_rezervasyon_bi BEFORE INSERT ON rezervasyon FOR EACH ROW
 BEGIN
   IF NEW.durum <> 'IPTAL' THEN
@@ -23,7 +21,6 @@ BEGIN
   END IF;
 END$$
 
--- T2: Oda durumu (check-in -> DOLU, check-out -> TEMIZLIKTE). Kendi tablosunu DEĞİL, oda tablosunu günceller.
 CREATE TRIGGER trg_konaklama_ai AFTER INSERT ON konaklama FOR EACH ROW
 BEGIN
   IF NEW.cikis_zamani IS NULL THEN
@@ -42,14 +39,12 @@ BEGIN
   END IF;
 END$$
 
--- T2b: Temizlik kaydı -> oda BOS / BAKIMDA
 CREATE TRIGGER trg_temizlik_ai AFTER INSERT ON temizlik_kaydi FOR EACH ROW
 BEGIN
   UPDATE oda SET durum = IF(NEW.durum = 'TAMAMLANDI', 'BOS', 'BAKIMDA')
    WHERE id = NEW.oda_id AND durum <> 'DOLU';
 END$$
 
--- T3: IslemLog — rezervasyon
 CREATE TRIGGER trg_rezervasyon_ai AFTER INSERT ON rezervasyon FOR EACH ROW
 BEGIN
   INSERT INTO islem_log (tablo_adi, islem, kayit_id, eski_deger, yeni_deger, db_kullanici)
@@ -79,7 +74,6 @@ BEGIN
           NULL, USER());
 END$$
 
--- T3: IslemLog — odeme
 CREATE TRIGGER trg_odeme_ai AFTER INSERT ON odeme FOR EACH ROW
 BEGIN
   INSERT INTO islem_log (tablo_adi, islem, kayit_id, eski_deger, yeni_deger, db_kullanici)
@@ -106,7 +100,6 @@ BEGIN
           NULL, USER());
 END$$
 
--- T4: Sezon fiyatı aralıkları aynı oda tipi için çakışamaz (fiyat belirsizliğini önler)
 CREATE TRIGGER trg_sezon_fiyati_bi BEFORE INSERT ON sezon_fiyati FOR EACH ROW
 BEGIN
   IF EXISTS (SELECT 1 FROM sezon_fiyati s
@@ -128,7 +121,6 @@ BEGIN
   END IF;
 END$$
 
--- T5: Kapanmış konaklamaya ek hizmet eklenemez
 CREATE TRIGGER trg_konaklama_hizmeti_bi BEFORE INSERT ON konaklama_hizmeti FOR EACH ROW
 BEGIN
   DECLARE v_cikis DATETIME;
