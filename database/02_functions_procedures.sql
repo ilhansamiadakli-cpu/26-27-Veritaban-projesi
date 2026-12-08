@@ -1,9 +1,7 @@
 SET NAMES utf8mb4;
--- 02_functions_procedures.sql
 USE otel_db;
 DELIMITER $$
 
--- Gece-bazlı oda ücreti: [p_giris, p_cikis) aralığındaki her gece için sezon fiyatı, yoksa temel fiyat
 CREATE FUNCTION fn_oda_ucreti(p_oda_tipi_id INT UNSIGNED, p_giris DATE, p_cikis DATE)
 RETURNS DECIMAL(10,2)
 READS SQL DATA
@@ -29,9 +27,8 @@ BEGIN
   RETURN v_toplam;
 END$$
 
--- Rezervasyon iş kuralı kontrolü (BEFORE INSERT/UPDATE trigger'larından çağrılır)
 CREATE PROCEDURE sp_rezervasyon_kontrol(
-  IN p_rezervasyon_id INT UNSIGNED,   -- INSERT'te NULL
+  IN p_rezervasyon_id INT UNSIGNED,   
   IN p_oda_id INT UNSIGNED,
   IN p_giris DATE,
   IN p_cikis DATE,
