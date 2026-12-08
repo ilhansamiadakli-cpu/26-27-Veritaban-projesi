@@ -1,5 +1,4 @@
 SET NAMES utf8mb4;
--- 01_schema.sql — otel_db şeması (MySQL 8.0, InnoDB, utf8mb4)
 CREATE DATABASE IF NOT EXISTS otel_db CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE otel_db;
 
