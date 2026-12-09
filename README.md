@@ -20,6 +20,39 @@ Veritabanı Yönetim Sistemleri dersi projesi kapsamında geliştirilen, tek ote
 | **Frontend** | React 18, Vite 6, TypeScript 5, Tailwind CSS 3, TanStack Query 5, Axios, Recharts 2, React Router 6, React Hot Toast |
 | **E-posta (Yerel)** | Mailpit (SMTP `1025`, Web UI `http://localhost:8025`) |
 
+
+## Veritabanı Tasarımı ve ER Diyagramları
+
+Veritabanı, ilişkisel veri modeli ve üçüncü normal form (3NF)
+ilkeleri dikkate alınarak tasarlanmıştır.
+
+### Kavramsal Varlık-İlişki Modeli (Chen ER)
+
+Sistemdeki 13 varlık, nitelikler, birincil anahtarlar
+ve varlıklar arasındaki ilişkiler Chen notasyonu
+kullanılarak modellenmiştir.
+
+![Chen ER Diyagramı](docs/otel_chen-er-diyagrami.png)
+
+### İlişkisel Veritabanı Modeli (EER)
+
+MySQL Workbench Reverse Engineer özelliği kullanılarak
+mevcut veritabanı şemasından oluşturulmuştur.
+
+Diyagram; tabloları, sütunları, birincil anahtarları (PK),
+yabancı anahtarları (FK) ve tablolar arasındaki
+ilişkileri göstermektedir.
+
+![EER Diyagramı](docs/er-diyagrami.png)
+
+### Düzenlenebilir Veritabanı Modeli
+
+[MySQL Workbench Modeli (.mwb)](docs/otel-veritabani-modeli.mwb)
+
+Model dosyası MySQL Workbench üzerinden açılarak
+ayrıntılı biçimde incelenebilir ve düzenlenebilir.
+
+
 ## Yerel Kurulum ve Çalıştırma
 
 ### 1. MySQL 8.4 Yapılandırması (tek seferlik)
@@ -42,6 +75,8 @@ GRANT ALL PRIVILEGES ON otel_db.* TO 'otel_app'@'localhost';
 GRANT ALL PRIVILEGES ON otel_db_test.* TO 'otel_app'@'localhost';
 FLUSH PRIVILEGES;
 ```
+
+
 
 ### 2. Mailpit Kurulumu ve Başlatma
 
