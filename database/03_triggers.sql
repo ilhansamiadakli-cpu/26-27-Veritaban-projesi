@@ -47,57 +47,63 @@ END$$
 
 CREATE TRIGGER trg_rezervasyon_ai AFTER INSERT ON rezervasyon FOR EACH ROW
 BEGIN
-  INSERT INTO islem_log (tablo_adi, islem, kayit_id, eski_deger, yeni_deger, db_kullanici)
+  INSERT INTO islem_log
+(tablo_adi, islem, kayit_id, eski_deger, yeni_deger, db_kullanici, uygulama_kullanici, uygulama_rol)
   VALUES ('rezervasyon', 'INSERT', NEW.id, NULL,
           JSON_OBJECT('misafir_id', NEW.misafir_id, 'oda_id', NEW.oda_id, 'giris_tarihi', NEW.giris_tarihi,
                       'cikis_tarihi', NEW.cikis_tarihi, 'kisi_sayisi', NEW.kisi_sayisi, 'durum', NEW.durum),
-          USER());
+          USER(), @app_user, @app_role);
 END$$
 
 CREATE TRIGGER trg_rezervasyon_au AFTER UPDATE ON rezervasyon FOR EACH ROW
 BEGIN
-  INSERT INTO islem_log (tablo_adi, islem, kayit_id, eski_deger, yeni_deger, db_kullanici)
+  INSERT INTO islem_log
+(tablo_adi, islem, kayit_id, eski_deger, yeni_deger, db_kullanici, uygulama_kullanici, uygulama_rol)
   VALUES ('rezervasyon', 'UPDATE', NEW.id,
           JSON_OBJECT('oda_id', OLD.oda_id, 'giris_tarihi', OLD.giris_tarihi, 'cikis_tarihi', OLD.cikis_tarihi,
                       'kisi_sayisi', OLD.kisi_sayisi, 'durum', OLD.durum),
           JSON_OBJECT('oda_id', NEW.oda_id, 'giris_tarihi', NEW.giris_tarihi, 'cikis_tarihi', NEW.cikis_tarihi,
                       'kisi_sayisi', NEW.kisi_sayisi, 'durum', NEW.durum),
-          USER());
+          USER(), @app_user, @app_role);
 END$$
 
 CREATE TRIGGER trg_rezervasyon_ad AFTER DELETE ON rezervasyon FOR EACH ROW
 BEGIN
-  INSERT INTO islem_log (tablo_adi, islem, kayit_id, eski_deger, yeni_deger, db_kullanici)
+  INSERT INTO islem_log
+(tablo_adi, islem, kayit_id, eski_deger, yeni_deger, db_kullanici, uygulama_kullanici, uygulama_rol)
   VALUES ('rezervasyon', 'DELETE', OLD.id,
           JSON_OBJECT('misafir_id', OLD.misafir_id, 'oda_id', OLD.oda_id, 'giris_tarihi', OLD.giris_tarihi,
                       'cikis_tarihi', OLD.cikis_tarihi, 'durum', OLD.durum),
-          NULL, USER());
+          NULL, USER(), @app_user, @app_role);
 END$$
 
 CREATE TRIGGER trg_odeme_ai AFTER INSERT ON odeme FOR EACH ROW
 BEGIN
-  INSERT INTO islem_log (tablo_adi, islem, kayit_id, eski_deger, yeni_deger, db_kullanici)
+  INSERT INTO islem_log
+(tablo_adi, islem, kayit_id, eski_deger, yeni_deger, db_kullanici, uygulama_kullanici, uygulama_rol)
   VALUES ('odeme', 'INSERT', NEW.id, NULL,
           JSON_OBJECT('konaklama_id', NEW.konaklama_id, 'tutar', NEW.tutar, 'odeme_turu', NEW.odeme_turu,
                       'odeme_zamani', NEW.odeme_zamani),
-          USER());
+          USER(), @app_user, @app_role);
 END$$
 
 CREATE TRIGGER trg_odeme_au AFTER UPDATE ON odeme FOR EACH ROW
 BEGIN
-  INSERT INTO islem_log (tablo_adi, islem, kayit_id, eski_deger, yeni_deger, db_kullanici)
+  INSERT INTO islem_log
+(tablo_adi, islem, kayit_id, eski_deger, yeni_deger, db_kullanici, uygulama_kullanici, uygulama_rol)
   VALUES ('odeme', 'UPDATE', NEW.id,
           JSON_OBJECT('tutar', OLD.tutar, 'odeme_turu', OLD.odeme_turu),
           JSON_OBJECT('tutar', NEW.tutar, 'odeme_turu', NEW.odeme_turu),
-          USER());
+          USER(), @app_user, @app_role);
 END$$
 
 CREATE TRIGGER trg_odeme_ad AFTER DELETE ON odeme FOR EACH ROW
 BEGIN
-  INSERT INTO islem_log (tablo_adi, islem, kayit_id, eski_deger, yeni_deger, db_kullanici)
+  INSERT INTO islem_log
+(tablo_adi, islem, kayit_id, eski_deger, yeni_deger, db_kullanici, uygulama_kullanici, uygulama_rol)
   VALUES ('odeme', 'DELETE', OLD.id,
           JSON_OBJECT('konaklama_id', OLD.konaklama_id, 'tutar', OLD.tutar, 'odeme_turu', OLD.odeme_turu),
-          NULL, USER());
+          NULL, USER(), @app_user, @app_role);
 END$$
 
 CREATE TRIGGER trg_sezon_fiyati_bi BEFORE INSERT ON sezon_fiyati FOR EACH ROW

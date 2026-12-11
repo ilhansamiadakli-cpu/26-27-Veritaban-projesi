@@ -182,6 +182,8 @@ CREATE TABLE islem_log (
   eski_deger    JSON         NULL,
   yeni_deger    JSON         NULL,
   db_kullanici  VARCHAR(100) NOT NULL,
+  uygulama_kullanici VARCHAR(50) NULL,
+  uygulama_rol      VARCHAR(20) NULL,
   islem_zamani  DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   CONSTRAINT pk_islem_log PRIMARY KEY (id),
   CONSTRAINT ck_islem_log_islem CHECK (islem IN ('INSERT','UPDATE','DELETE')),

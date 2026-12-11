@@ -2,9 +2,9 @@ server:
   port: 8080
 spring:
   datasource:
-    url: jdbc:mysql://localhost:3306/otel_db?connectionTimeZone=SERVER&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true
-    username: otel_app
-    password: otel_app123
+    url: "jdbc:mysql://localhost:3306/otel_db?connectionTimeZone=Europe/Istanbul&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true"
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
     hikari:
       maximum-pool-size: 10
       auto-commit: true
@@ -29,7 +29,7 @@ spring:
       mail.smtp.starttls.enable: false
 app:
   jwt:
-    secret: ${JWT_SECRET:ZGV2LXNlY3JldC1rZXktZW4tYXotMzItYnl0ZS1vbG1hbGktb3RlbC1wcm9qZXNp}
+    secret: ${JWT_SECRET}
     expiration-minutes: 480
   mail:
     from: "Otel Rezervasyon <rezervasyon@otel.local>"
