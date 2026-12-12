@@ -7,7 +7,7 @@
 | Proje | Otel Rezervasyon ve Konaklama Yönetim Sistemi |
 | Ders | Veritabanı Yönetim Sistemleri |
 | Çalışma tarihleri | 11–12.12.2026 |
-| Geliştiren | Yusuf Sercan İşçi |
+| Geliştiren | Yusuf Sercan İşçi, İlhan Sami Adaklı|
 | Test ortamı | Yerel MySQL 8.0, MySQL Workbench, `otel_db` |
 | Çalışma alanı | Veritabanı doğrulama, denetim kayıtları ve proje gereksinimleri |
 | Durum | 15/15 toplu kontrol başarılı; zorunlu davranış testleri devam ediyor |
