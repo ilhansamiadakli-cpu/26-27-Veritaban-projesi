@@ -6,7 +6,7 @@
 | --- | --- |
 | Proje | Otel Rezervasyon ve Konaklama Yönetim Sistemi |
 | Çalışma tarihi | 10.12.2026 |
-| Geliştiren | Yusuf Sercan İşçi |
+| Geliştiren | Yusuf Sercan İşçi, İlhan Sami Adaklı |
 | Çalışma alanı | Veritabanı ve uygulama güvenliği |
 | Branch | fix/database-and-security |
 | Durum | Temel iyileştirmeler tamamlandı, ek testler devam ediyor |
