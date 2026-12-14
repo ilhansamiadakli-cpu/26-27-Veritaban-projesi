@@ -26,6 +26,29 @@ Sistem tek bir oteli yönetir ve **13 adet 3NF (Üçüncü Normal Form)** tablos
 | 12 | `temizlik_kaydi` | Odalar için kat görevlilerinin yaptığı temizlik/bakım bildirimlerini (`TAMAMLANDI`/`BAKIM_GEREKLI`) tutar. |
 | 13 | `islem_log` | `rezervasyon` ve `odeme` tablolarındaki her `INSERT`/`UPDATE`/`DELETE` işleminin JSON eski/yeni anlık görüntüsünü tutan denetim (audit) tablosudur. |
 
+### ER Diyagramları
+
+- **Fiziksel / EER Diyagramı (MySQL Workbench):** [docs/er-diyagrami.png](./er-diyagrami.png)
+- **Kavramsal Chen ER Diyagramı:** [docs/otel_chen-er-diyagrami.png](./otel_chen-er-diyagrami.png)
+
+### 1NF → 2NF → 3NF Geçişi ve Fonksiyonel Bağımlılık (FD) Analizi (13 Tablo)
+
+| # | Tablo | Birincil / Aday Anahtar(lar) | Temel Fonksiyonel Bağımlılıklar (FD) | 1NF → 2NF → 3NF Doğrulaması |
+|---|---|---|---|---|
+| 1 | `oda_tipi` | PK: `id` · CK: `tip_adi` | `id → {tip_adi, kapasite, aciklama, temel_fiyat}`; `tip_adi → {id, kapasite, aciklama, temel_fiyat}` | **1NF:** Atomik alanlar. **2NF:** Tek sütunlu PK, kısmi bağımlılık yok. **3NF:** Oda nitelikleri `oda`'dan ayrıldığı için geçişli bağımlılık yok. |
+| 2 | `oda` | PK: `id` · CK: `oda_no` | `id → {oda_no, kat, oda_tipi_id, durum}`; `oda_no → {id, kat, oda_tipi_id, durum}` | **1NF:** Atomik. **2NF:** Tek PK. **3NF:** `tip_adi`, `kapasite`, `temel_fiyat` burada tutulmaz (`oda_tipi_id → temel_fiyat` geçişliliği önlenir). |
+| 3 | `sezon_fiyati` | PK: `id` | `id → {oda_tipi_id, sezon_adi, baslangic_tarihi, bitis_tarihi, gecelik_fiyat}` | **1NF:** Her dönem tek satır. **2NF:** Tek PK. **3NF:** Oda tipi detayları tekrarlanmaz; çakışma trigger ile engellenir. |
+| 4 | `misafir` | PK: `id` · CK: `(kimlik_turu, kimlik_no)`, `eposta` | `id → tüm alanlar`; `(kimlik_turu, kimlik_no) → tüm alanlar`; `eposta → tüm alanlar` | **1NF:** Atomik iletişim/kimlik alanları. **2NF:** Bileşik CK'ya kısmi bağımlılık yok. **3NF:** Türetilmiş `yas` saklanmaz, geçişli bağımlılık yok. |
+| 5 | `personel` | PK: `id` | `id → {ad, soyad, gorev, ise_giris_tarihi}` | **1NF:** Atomik. **2NF:** Tek PK. **3NF:** Giriş hesabı `kullanici` tablosuna ayrıldığı için gereksiz NULL ve geçişli bağımlılık yok. |
+| 6 | `kullanici` | PK: `id` · CK: `kullanici_adi`, `misafir_id`, `personel_id` | `id → {kullanici_adi, sifre_hash, rol, misafir_id, personel_id, olusturma_zamani}`; `kullanici_adi → tüm alanlar` | **1NF:** Atomik. **2NF:** Tek PK. **3NF:** `misafir.eposta` veya `personel.ad` kopyalanmaz; ayrık bağ `ck_kullanici_baglanti` ile zorunlu kılınır. |
+| 7 | `rezervasyon` | PK: `id` | `id → {misafir_id, oda_id, giris_tarihi, cikis_tarihi, kisi_sayisi, durum, olusturma_zamani}` | **1NF:** Tekrarlayan grup yok. **2NF:** Tek PK. **3NF:** Türetilmiş `gece_sayisi`/`toplam_tutar` saklanmaz (`fn_oda_ucreti`); misafir/oda alanları tekrarlanmaz. |
+| 8 | `konaklama` | PK: `id` · CK: `rezervasyon_id` | `id → {rezervasyon_id, giris_zamani, cikis_zamani, giris_personel_id, cikis_personel_id}`; `rezervasyon_id → tüm alanlar` | **1NF:** Atomik zaman/personel alanları. **2NF:** Tek PK. **3NF:** Türetilmiş `durum` yok (`cikis_zamani IS NULL`); misafir/oda `rezervasyon` üzerinden gelir. |
+| 9 | `ek_hizmet` | PK: `id` · CK: `hizmet_adi` | `id → {hizmet_adi, birim_fiyat}`; `hizmet_adi → {id, birim_fiyat}` | **1NF:** Atomik. **2NF:** Tek PK. **3NF:** Anahtar dışı alanlar yalnızca aday anahtara doğrudan bağlı. |
+| 10 | `konaklama_hizmeti` | PK: `id` | `id → {konaklama_id, ek_hizmet_id, adet, birim_fiyat, tarih}` | **1NF:** Her ek hizmet alımı ayrı satır. **2NF:** Tek PK. **3NF:** `hizmet_adi` ve `satir_toplami` saklanmaz; `birim_fiyat` satış anındaki tarihsel fiyattır (`ek_hizmet.birim_fiyat`'a geçişli bağlı değildir). |
+| 11 | `odeme` | PK: `id` | `id → {konaklama_id, tutar, odeme_turu, odeme_zamani}` | **1NF:** Atomik. **2NF:** Tek PK. **3NF:** Rezervasyon/misafir nitelikleri `konaklama` üzerinden gelir; geçişli bağımlılık yok. |
+| 12 | `temizlik_kaydi` | PK: `id` | `id → {oda_id, personel_id, tarih, durum}` | **1NF:** Her temizlik/bakım kaydı tek atomik satır. **2NF:** Tek PK. **3NF:** Oda/personel detayları tekrarlanmaz. |
+| 13 | `islem_log` | PK: `id` | `id → {tablo_adi, islem, kayit_id, eski_deger, yeni_deger, db_kullanici, uygulama_kullanici, uygulama_rol, islem_zamani}` | **1NF:** Her denetim kaydı tek satır (`eski_deger`/`yeni_deger` değişmez JSON anlık görüntüsü). **2NF:** Tek PK. **3NF:** Olay anı tarihsel bağlamı doğrudan `id`'ye bağlı, geçişli bağımlılık yok. |
+
 ### Türetilmiş Veriler Neden Tabloda Tutulmaz?
 - **Rezervasyon tutarı (`rezervasyon` tablosunda yoktur):** Sezon fiyatları veya tarihler değiştiğinde saklanan tutar bayatlayacağı için `fn_oda_ucreti(...)` fonksiyonu ile her zaman dinamik hesaplanır.
 - **Misafir yaşı (`misafir` tablosunda yoktur):** `dogum_tarihi` alanından hesaplanır; aksi halde her yıl güncellenmesi gerekir.
@@ -329,7 +352,7 @@ Frontend, backend ile `SPEC.md §6.6` sözleşmesi üzerinden tip güvenli biçi
 
 ## 2. Veritabanı Performans Kanıtları (`docs/PERFORMANS.md`)
 
-**MySQL 8.4.11** üzerinde `otel_db_test` şemasında (`ANALYZE TABLE` sonrası) mevcut şemayı bozmadan varsayılan indeksli plan ile `IGNORE INDEX` planı karşılaştırılmıştır:
+**MySQL 8.4.11** üzerinde (`otel_db_test` ve Q5–Q6 için yerel `otel_db`) mevcut şemayı bozmadan varsayılan indeksli plan ile `IGNORE INDEX` planı karşılaştırılmıştır:
 
 | Sorgu | İndeks | İndeksli Plan → İndekssiz Plan | Maliyet Düşüşü | Taranan Satır | Hızlanma |
 |---|---|---|---|---|---|
@@ -338,16 +361,18 @@ Frontend, backend ile `SPEC.md §6.6` sözleşmesi üzerinden tip güvenli biçi
 | **Q3** Misafir listesi (`rezervasyon`) | `fk_rezervasyon_misafir` | `Index lookup` → `Table scan` | `0.93` → `20.90` (**22.5×**) | `9` → `206` | **4.0×** |
 | **Q4a** Log tablo+kayıt (`islem_log`) | `idx_log_tablo_kayit` | `Index lookup` → `Table scan` | `0.35` → `2.05` (**5.9×**) | `1` → `18` | **1.7×** |
 | **Q4b** Log zaman sırası (`islem_log`) | `idx_log_zaman` | `Index range scan (reverse)` (Sort yok) → `Table scan` + `Sort` | `0.71` → `0.85` (**1.2×**) | `0` → `18` | **2.7×** |
+| **Q5** Oda numarası (`oda.oda_no`) | `uq_oda_oda_no` | `const` (`Rows fetched before execution`) → `Table scan` | `0.00` → `2.25` | `1` → `20` | **253.6×** |
+| **Q6** Misafir e-posta (`misafir.eposta`) | `uq_misafir_eposta` | `const` (`Rows fetched before execution`) → `Table scan` | `0.00` → `5.25` | `1` → `50` | **664.3×** |
 
-- Ham `EXPLAIN ANALYZE` çıktıları `docs/PERFORMANS.md` dosyasında yer alır. Küçük örnek veride dahi maliyet ve satır sayısı düşüşü belirgindir; büyük üretim verisinde `O(log n)` B-Tree araması `O(n)` tam tablo taramasına kıyasla katlanarak avantaj sağlar.
+- Ham `EXPLAIN ANALYZE` çıktıları [docs/PERFORMANS.md](./PERFORMANS.md) dosyasında yer alır. Küçük örnek veride dahi maliyet ve satır sayısı düşüşü belirgindir; büyük üretim verisinde `O(log n)` B-Tree araması `O(n)` tam tablo taramasına kıyasla katlanarak avantaj sağlar.
 
 ---
 
 ## 3. Postman v2.1 Koleksiyonu (`docs/otel-api.postman_collection.json`)
 
-- `SPEC.md §6.6` sözleşmesindeki tüm uç noktaları **4 klasör ve 49 istek** halinde kapsar: **Auth (A1–A3)**, **Misafir (B1–B7)**, **Resepsiyon (C1–C13 + eksik ödeme `ROLLBACK` demosu)** ve **Yönetici (D1–D8 tam CRUD + rapor + log)**.
+- `SPEC.md §6.6` sözleşmesindeki tüm uç noktaları **4 klasör ve 50 istek** halinde kapsar: **Auth (A1–A3)**, **Misafir (B1–B7 + çakışma `409 ERR_CAKISMA` demosu)**, **Resepsiyon (C1–C13 + eksik ödeme `409 ERR_ODEME_TUTARI` ROLLBACK demosu)** ve **Yönetici (D1–D8 tam CRUD + rapor + log)**.
 - Koleksiyon değişkenleri: `baseUrl` (`http://localhost:8080`), `token` (otomatik dolar) ve örnek kimlik değişkenleri (`odaId`, `rezervasyonId`, `konaklamaId`, `yil` vb.).
-- **Otomatik JWT Scripti:** `Auth` klasöründeki 3 rol giriş isteği (`misafir01`, `resepsiyon1`, `yonetici`) ve `A1` kayıt isteği üzerindeki `Tests` scripti, başarılı `200`/`201` yanıtındaki `token` alanını okuyup koleksiyonun `token` değişkenine otomatik yazar; sonraki tüm korumalı istekler koleksiyon seviyesindeki `Bearer {{token}}` yetkilendirmesiyle anında çalışır.
+- **Otomatik JWT ve `pm.test(...)` Doğrulama Scriptleri:** `Auth` giriş istekleri (`misafir01`, `resepsiyon1`, `yonetici`), `B2` müsait oda arama, `B4` rezervasyon oluşturma ve `409 ERR_CAKISMA` çakışma demosu, `C5` check-in, `C9` doğru check-out ve `409 ERR_ODEME_TUTARI` ROLLBACK demosu üzerinde durum kodu ve hata kodu (`kod`) doğrulayan `pm.test(...)` scriptleri bulunur; girişte dönen JWT otomatik olarak `token` değişkenine kaydedilir.
 
 ---
 

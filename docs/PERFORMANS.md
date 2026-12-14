@@ -1,10 +1,10 @@
 # Veritabanı İndeks Performans Kanıtları (`EXPLAIN ANALYZE`)
 
-Bu belge, **Otel Rezervasyon ve Konaklama Yönetim Sistemi** projesindeki temel B-Tree indekslerinin sorgu yürütme planına, maliyetine ve taranan satır sayısına etkisini **MySQL 8.4.11** üzerinde `otel_db_test` şemasında çalıştırılan gerçek `EXPLAIN ANALYZE` çıktılarıyla kanıtlar.
+Bu belge, **Otel Rezervasyon ve Konaklama Yönetim Sistemi** projesindeki temel B-Tree indekslerinin (şartnamede zorunlu tutulan rezervasyon tarihleri, `oda_no` ve `misafir.eposta` dahil) sorgu yürütme planına, maliyetine ve taranan satır sayısına etkisini **MySQL 8.4.11** üzerinde çalıştırılan gerçek `EXPLAIN ANALYZE` çıktılarıyla kanıtlar.
 
-- **Test Şeması:** `otel_db_test` (üretim/geliştirme şeması `otel_db`'ye dokunulmamıştır)
-- **Motor & İstatistikler:** `InnoDB`, ölçüm öncesi `ANALYZE TABLE rezervasyon, sezon_fiyati, islem_log;` çalıştırılmıştır.
-- **Tablo Boyutları (ölçüm anı):** `rezervasyon` = 206 satır, `sezon_fiyati` = 18 satır, `islem_log` = 18 satır.
+- **Ölçüm Şemaları:** Q1–Q4 `otel_db_test` üzerinde, şartname zorunlu sütunları olan Q5 (`oda.oda_no`) ve Q6 (`misafir.eposta`) yerel `otel_db` üzerinde salt-okunur ölçülmüştür (şema veya veri değiştirilmemiştir).
+- **Motor & İstatistikler:** `InnoDB`; Q1–Q4 öncesinde `ANALYZE TABLE rezervasyon, sezon_fiyati, islem_log;` çalıştırılmıştır.
+- **Tablo Boyutları (ölçüm anı):** `rezervasyon` = 206 satır, `sezon_fiyati` = 18 satır, `islem_log` = 18 satır (`otel_db_test`); `oda` = 20 satır, `misafir` = 50 satır (`otel_db`).
 - **Karşılaştırma Yöntemi:** Mevcut şema bozulmadan her sorgu önce varsayılan indeksli planıyla, ardından geçici `IGNORE INDEX (...)` ipucuyla tam tablo taraması (`Table scan`) zorlanarak ölçülmüştür.
 
 ---
@@ -18,6 +18,8 @@ Bu belge, **Otel Rezervasyon ve Konaklama Yönetim Sistemi** projesindeki temel 
 | **Q3** Misafir rezervasyon listesi (`rezervasyon`) | `fk_rezervasyon_misafir` (`misafir_id`) | `Index lookup` | `Table scan` | `0.93` → `20.90` (**22.5×** düşük) | `9` → `206` | `0.0212` → `0.0845` | **4.0×** |
 | **Q4a** Denetim logu tablo+kayıt (`islem_log`) | `idx_log_tablo_kayit` (`tablo_adi, kayit_id`) | `Index lookup` | `Table scan` | `0.35` → `2.05` (**5.9×** düşük) | `1` → `18` | `0.0077` → `0.0134` | **1.7×** |
 | **Q4b** Denetim logu zaman aralığı (`islem_log`) | `idx_log_zaman` (`islem_zamani`) | `Index range scan (reverse)` (Sort yok) | `Table scan` + `Sort` | `0.71` → `0.85` (**1.2×** düşük) | `0` → `18` | `0.0044` → `0.0120` | **2.7×** |
+| **Q5** Oda numarası arama (`oda.oda_no`, `otel_db`) | `uq_oda_oda_no` (`oda_no`, UNIQUE B-Tree) | `const` (`Rows fetched before execution`) | `Table scan` | `0.00` → `2.25` | `1` → `20` | `0.000125` → `0.0317` | **253.6×** |
+| **Q6** Misafir e-posta arama (`misafir.eposta`, `otel_db`) | `uq_misafir_eposta` (`eposta`, UNIQUE B-Tree) | `const` (`Rows fetched before execution`) | `Table scan` | `0.00` → `5.25` | `1` → `50` | `0.000084` → `0.0558` | **664.3×** |
 
 > **Ölçeklenebilirlik Yorumu (`SPEC.md §5.12`):** `otel_db_test` üzerindeki 206 satırlık örnek veri kümesinde her iki plan da milisaniyenin altında çalışsa da **yürütme planı farkı nettir**: indeksli sorgular `O(log n)` B-Tree araması ile yalnızca 1–9 satıra dokunurken, indekssiz sorgular `O(n)` tam tablo taraması (`rows=206`) ve ek `Sort` aşaması yürütür. Veri hacmi yüz binlerce rezervasyona büyüdüğünde tam tablo taraması doğrusal olarak yavaşlarken B-Tree indeksli sorgular milisaniye altı süresini korur.
 
@@ -201,3 +203,87 @@ SELECT id, tablo_adi, islem, kayit_id, islem_zamani
 ```
 
 **Analiz:** `idx_log_tablo_kayit` noktasal `Index lookup` ile maliyeti `2.05`'ten `0.35`'e düşürürken, `idx_log_zaman` ters yönlü aralık taraması (`reverse`) ile `ORDER BY islem_zamani DESC` sıralama maliyetini tamamen ortadan kaldırır.
+
+---
+
+## 5. Q5 — Oda Numarasına Göre Arama (`oda.oda_no`)
+
+**Kullanıldığı yer:** Oda numarası tekillik denetimi (`uq_oda_oda_no`), oda arama/doğrulama ve yönetici oda ekleme/güncelleme işlemleri (ders şartnamesi zorunlu indeks sütunu).  
+**Ölçüm Şeması:** `otel_db` (`oda` = 20 satır)  
+**İndeks:** `uq_oda_oda_no (oda_no)` (`UNIQUE`, `BTREE`, `Cardinality = 20`)
+
+### İndeksli (Varsayılan Plan — `type = const`, `key = uq_oda_oda_no`)
+```sql
+EXPLAIN
+SELECT o.id, o.oda_no, o.kat, o.oda_tipi_id, o.durum
+  FROM oda o
+ WHERE o.oda_no = '203';
+```
+```text
+id=1 | select_type=SIMPLE | table=o | type=const | possible_keys=uq_oda_oda_no | key=uq_oda_oda_no | key_len=42 | ref=const | rows=1 | filtered=100.00
+```
+```sql
+EXPLAIN ANALYZE
+SELECT o.id, o.oda_no, o.kat, o.oda_tipi_id, o.durum
+  FROM oda o
+ WHERE o.oda_no = '203';
+```
+```text
+-> Rows fetched before execution  (cost=0..0 rows=1) (actual time=84e-6..125e-6 rows=1 loops=1)
+```
+
+### İndekssiz (`IGNORE INDEX`)
+```sql
+EXPLAIN ANALYZE
+SELECT o.id, o.oda_no, o.kat, o.oda_tipi_id, o.durum
+  FROM oda o IGNORE INDEX (uq_oda_oda_no)
+ WHERE o.oda_no = '203';
+```
+```text
+-> Filter: (o.oda_no = '203')  (cost=2.25 rows=1) (actual time=0.0272..0.0317 rows=1 loops=1)
+    -> Table scan on o  (cost=2.25 rows=20) (actual time=0.022..0.0273 rows=20 loops=1)
+```
+
+**Analiz:** `uq_oda_oda_no` benzersiz B-Tree indeksi sayesinde MySQL sorguyu `const` erişim türüyle yürütme öncesinde tek satır okuyarak çözer (`cost=0..0`, `rows=1`, `0.000125 ms`). İndeks devre dışı bırakıldığında 20 satırın tamamı taranır (`Table scan`, `cost=2.25`, `0.0317 ms`).
+
+---
+
+## 6. Q6 — Misafir E-posta Adresine Göre Arama (`misafir.eposta`)
+
+**Kullanıldığı yer:** Misafir kayıt/e-posta tekillik denetimi (`uq_misafir_eposta`) ve e-posta ile misafir erişimi (ders şartnamesi zorunlu indeks sütunu).  
+**Ölçüm Şeması:** `otel_db` (`misafir` = 50 satır)  
+**İndeks:** `uq_misafir_eposta (eposta)` (`UNIQUE`, `BTREE`, `Cardinality = 50`)
+
+### İndeksli (Varsayılan Plan — `type = const`, `key = uq_misafir_eposta`)
+```sql
+EXPLAIN
+SELECT m.id, m.ad, m.soyad, m.telefon, m.eposta
+  FROM misafir m
+ WHERE m.eposta = 'misafir25@ornek.com';
+```
+```text
+id=1 | select_type=SIMPLE | table=m | type=const | possible_keys=uq_misafir_eposta | key=uq_misafir_eposta | key_len=482 | ref=const | rows=1 | filtered=100.00
+```
+```sql
+EXPLAIN ANALYZE
+SELECT m.id, m.ad, m.soyad, m.telefon, m.eposta
+  FROM misafir m
+ WHERE m.eposta = 'misafir25@ornek.com';
+```
+```text
+-> Rows fetched before execution  (cost=0..0 rows=1) (actual time=42e-6..84e-6 rows=1 loops=1)
+```
+
+### İndekssiz (`IGNORE INDEX`)
+```sql
+EXPLAIN ANALYZE
+SELECT m.id, m.ad, m.soyad, m.telefon, m.eposta
+  FROM misafir m IGNORE INDEX (uq_misafir_eposta)
+ WHERE m.eposta = 'misafir25@ornek.com';
+```
+```text
+-> Filter: (m.eposta = 'misafir25@ornek.com')  (cost=5.25 rows=1) (actual time=0.0365..0.0558 rows=1 loops=1)
+    -> Table scan on m  (cost=5.25 rows=50) (actual time=0.0168..0.0448 rows=50 loops=1)
+```
+
+**Analiz:** `uq_misafir_eposta` benzersiz B-Tree indeksi ile MySQL `const` araması yaparak tek satıra doğrudan erişir (`cost=0..0`, `rows=1`, `0.000084 ms`). İndeks yoksayıldığında 50 misafir satırının tamamı taranır (`Table scan`, `cost=5.25`, `0.0558 ms`). Not: `const` erişimde satır optimizasyon aşamasında çekildiği için yürütme maliyeti `0.00` raporlanır; veri hacmi arttıkça B-Tree erişimi `O(log n)` kalırken tam tablo taraması `O(n)` büyür.

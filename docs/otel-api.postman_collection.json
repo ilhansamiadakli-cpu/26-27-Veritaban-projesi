@@ -131,10 +131,12 @@
                   "    pm.response.to.have.status(200);",
                   "});",
                   "const json = pm.response.json();",
-                  "pm.test('JWT token döndü', function () {",
+                  "pm.test('JWT token ve MISAFIR rolü döndü', function () {",
                   "    pm.expect(json.token).to.be.a('string').and.not.empty;",
+                  "    pm.expect(json.kullanici).to.be.an('object');",
+                  "    pm.expect(json.kullanici.rol).to.eql('MISAFIR');",
                   "});",
-                  "pm.collectionVariables.set('token', json.token);"
+                  "if (json.token) { pm.collectionVariables.set('token', json.token); }"
                 ]
               }
             }
@@ -179,7 +181,12 @@
                   "    pm.response.to.have.status(200);",
                   "});",
                   "const json = pm.response.json();",
-                  "pm.collectionVariables.set('token', json.token);"
+                  "pm.test('JWT token ve RESEPSIYON rolü döndü', function () {",
+                  "    pm.expect(json.token).to.be.a('string').and.not.empty;",
+                  "    pm.expect(json.kullanici).to.be.an('object');",
+                  "    pm.expect(json.kullanici.rol).to.eql('RESEPSIYON');",
+                  "});",
+                  "if (json.token) { pm.collectionVariables.set('token', json.token); }"
                 ]
               }
             }
@@ -224,7 +231,12 @@
                   "    pm.response.to.have.status(200);",
                   "});",
                   "const json = pm.response.json();",
-                  "pm.collectionVariables.set('token', json.token);"
+                  "pm.test('JWT token ve YONETICI rolü döndü', function () {",
+                  "    pm.expect(json.token).to.be.a('string').and.not.empty;",
+                  "    pm.expect(json.kullanici).to.be.an('object');",
+                  "    pm.expect(json.kullanici.rol).to.eql('YONETICI');",
+                  "});",
+                  "if (json.token) { pm.collectionVariables.set('token', json.token); }"
                 ]
               }
             }
@@ -342,7 +354,29 @@
                 }
               ]
             }
-          }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Durum kodu 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Müsait oda listesi dizi döner ve fiyat alanlarını içerir', function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json).to.be.an('array');",
+                  "    if (json.length > 0) {",
+                  "        pm.expect(json[0]).to.have.property('odaId');",
+                  "        pm.expect(json[0]).to.have.property('odaNo');",
+                  "        pm.expect(json[0]).to.have.property('toplamTutar');",
+                  "    }",
+                  "});"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "B3 — Oda Fiyat Teklifi (fn_oda_ucreti)",
@@ -380,8 +414,16 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
+                  "pm.test('Durum kodu 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const json = pm.response.json();",
+                  "pm.test('Rezervasyon BEKLEMEDE durumunda oluştu', function () {",
+                  "    pm.expect(json.id).to.be.a('number');",
+                  "    pm.expect(json.durum).to.eql('BEKLEMEDE');",
+                  "    pm.expect(json.odaTutari).to.be.above(0);",
+                  "});",
                   "if (pm.response.code === 201) {",
-                  "    const json = pm.response.json();",
                   "    pm.collectionVariables.set('rezervasyonId', String(json.id));",
                   "}"
                 ]
@@ -410,6 +452,52 @@
                 "rezervasyonlar"
               ]
             }
+          }
+        },
+        {
+          "name": "B4 (Çakışma Demo) — Çakışan Tarih 409 ERR_CAKISMA",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Durum kodu 409 Conflict (çakışma trigger engeli)', function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "pm.test('Hata kodu ERR_CAKISMA (50001) döndü', function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.status).to.eql(409);",
+                  "    pm.expect(json.kod).to.eql('ERR_CAKISMA');",
+                  "    pm.expect(json.mesaj).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"odaId\": 15,\n  \"girisTarihi\": \"2027-03-10\",\n  \"cikisTarihi\": \"2027-03-13\",\n  \"kisiSayisi\": 2\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/rezervasyonlar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rezervasyonlar"
+              ]
+            },
+            "description": "Aynı oda (odaId=15) ve çakışan tarih aralığı ile tekrar rezervasyon denemesi: trg_rezervasyon_bi -> sp_rezervasyon_kontrol -> 50001 -> HTTP 409 ERR_CAKISMA."
           }
         },
         {
@@ -557,8 +645,16 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
+                  "pm.test('Durum kodu 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const json = pm.response.json();",
+                  "pm.test('Check-in başarılı ve konaklamaId döndü', function () {",
+                  "    pm.expect(json.konaklamaId).to.be.a('number');",
+                  "    pm.expect(json.rezervasyonId).to.be.a('number');",
+                  "    pm.expect(json.odaNo).to.be.a('string').and.not.empty;",
+                  "});",
                   "if (pm.response.code === 201) {",
-                  "    const json = pm.response.json();",
                   "    pm.collectionVariables.set('konaklamaId', String(json.konaklamaId));",
                   "}"
                 ]
@@ -680,7 +776,27 @@
                 "checkout"
               ]
             }
-          }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Durum kodu 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Check-out tamamlandı, ödeme alındı ve oda TEMIZLIKTE oldu', function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.konaklamaId).to.be.a('number');",
+                  "    pm.expect(json.odemeId).to.be.a('number');",
+                  "    pm.expect(json.tutar).to.be.above(0);",
+                  "    pm.expect(json.odaDurumu).to.eql('TEMIZLIKTE');",
+                  "});"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "C9 (ROLLBACK Demo) — Eksik Ödeme 409 ERR_ODEME_TUTARI",
@@ -708,7 +824,26 @@
                 "checkout"
               ]
             }
-          }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Durum kodu 409 Conflict (sp_checkout ROLLBACK)', function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "pm.test('Hata kodu ERR_ODEME_TUTARI (50042) döndü', function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.status).to.eql(409);",
+                  "    pm.expect(json.kod).to.eql('ERR_ODEME_TUTARI');",
+                  "    pm.expect(json.mesaj).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "C10 — Oda Durum Panosu (v_oda_durum)",
