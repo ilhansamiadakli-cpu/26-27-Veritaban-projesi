@@ -4,5 +4,7 @@ spring:
     username: otel_app
     password: otel_app123
 app:
+  jwt:
+    secret: ${JWT_SECRET:ZGV2LXNlY3JldC1rZXktZW4tYXotMzItYnl0ZS1vbG1hbGktb3RlbC1wcm9qZXNp}
   mail:
     enabled: false
