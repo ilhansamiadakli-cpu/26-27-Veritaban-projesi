@@ -106,10 +106,31 @@ Entegrasyon testleri için kullanılan test şemasını sıfırlamak için:
 
 ### 4. Backend'i Başlatma
 
+`backend/src/main/resources/application.yml` dosyasında hassas bilgiler kaynak kodda tutulmaz; veritabanı kimlik bilgileri (`DB_USERNAME`, `DB_PASSWORD`) ve HS256 imzalama anahtarı (`JWT_SECRET`, en az 256-bit **Base64** kodlu) ortam değişkenlerinden okunur.
+
+**macOS / Linux (zsh / bash):**
+
 ```bash
+export DB_USERNAME=otel_app
+export DB_PASSWORD=otel_app123
+export JWT_SECRET=$(openssl rand -base64 32)
+
 cd backend
 ./mvnw spring-boot:run
 ```
+
+**Windows (PowerShell):**
+
+```powershell
+$env:DB_USERNAME="otel_app"
+$env:DB_PASSWORD="otel_app123"
+$env:JWT_SECRET=[Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Maximum 256 }))
+
+cd backend
+.\mvnw.cmd spring-boot:run
+```
+
+> **Not:** `DB_USERNAME` ve `DB_PASSWORD` değerleri, 1. adımda MySQL üzerinde oluşturduğunuz (veya parolasını güncellediğiniz) `otel_app` hesabıyla aynı olmalıdır.
 
 - **API Taban Adresi:** `http://localhost:8080`
 - **Swagger UI:** `http://localhost:8080/swagger-ui.html`
@@ -143,7 +164,9 @@ Tüm demo hesapların şifresi **`Sifre123!`** olarak tanımlıdır (`database/0
 - **Mailpit Gelen Kutusu:** http://localhost:8025
 - **Mimari Özet ve 15 Savunma Sorusu:** [docs/OZET.md](docs/OZET.md)
 - **MySQL `EXPLAIN ANALYZE` İndeks Performans Kanıtları:** [docs/PERFORMANS.md](docs/PERFORMANS.md)
-- **Postman v2.1 API Koleksiyonu (49 İstek, Otomatik JWT):** [docs/otel-api.postman_collection.json](docs/otel-api.postman_collection.json)
+- **Postman v2.1 API Koleksiyonu (50 İstek, Otomatik JWT & `pm.test`):** [docs/otel-api.postman_collection.json](docs/otel-api.postman_collection.json)
+- **Veritabanı ve JWT Güvenliği Raporu:** [docs/raporlar/01-veritabani-ve-jwt-guvenligi.md](docs/raporlar/01-veritabani-ve-jwt-guvenligi.md)
+- **Veritabanı Test ve Doğrulama Raporu:** [docs/raporlar/02-veritabani-test-raporu.md](docs/raporlar/02-veritabani-test-raporu.md)
 
 ## Test ve Doğrulama Komutları (`Makefile`)
 
@@ -159,4 +182,4 @@ Tüm demo hesapların şifresi **`Sifre123!`** olarak tanımlıdır (`database/0
 | `make mailpit` | Yerel Mailpit sunucusunu başlatır |
 | `make todo-check` | Kod tabanında kalan işaretlemeleri tarar |
 
-> **Güvenlik Notu:** Yapılandırmadaki varsayılan JWT secret (`application.yml`) ve veritabanı parolası yalnızca yerel geliştirme ve sunum ortamı içindir; üretim ortamında ortam değişkenleriyle değiştirilmelidir.
+> **Güvenlik Notu:** `backend/src/main/resources/application.yml` dosyasında sabit veritabanı parolası veya varsayılan JWT anahtarı tutulmaz; `DB_USERNAME`, `DB_PASSWORD` ve en az 256-bit Base64 `JWT_SECRET` değerleri çalışma ortamından (`env`) verilir. Yukarıdaki örnek `otel_app123` parolası yalnızca yerel geliştirme içindir; üretim ortamında güçlü ve benzersiz değerler kullanılmalıdır.
