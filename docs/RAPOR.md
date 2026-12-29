@@ -3,7 +3,8 @@
 **Ders:** Veritabanı Yönetim Sistemleri (2026–2027)  
 **Proje Ekibi:** İlhan Sami Adaklı (455116) · Yusuf Sercan İşçi (455142)  
 **Veritabanı & Uygulama Yığını:** MySQL 8.4 (`InnoDB`, `utf8mb4_0900_ai_ci`, `+03:00`) · Java 21 / Spring Boot 3.5.16 (JDBC, JWT HS256, Springdoc OpenAPI, Mailpit) · React 18 / Vite 6 / TypeScript 5 / Tailwind CSS 3 / Recharts 2  
-**Depo:** `https://github.com/ilhansamiadakli-cpu/26-27-Veritaban-projesi`
+**Depo:** `https://github.com/ilhansamiadakli-cpu/26-27-Veritaban-projesi`  
+**Tanıtım Videosu (YouTube):** https://youtu.be/qU2_bL-3Xxk
 
 ---
 
@@ -263,8 +264,9 @@ Yerel MySQL `otel_db` üzerinde çalıştırılan salt-okunur toplu kontrol ve s
 | `resepsiyon1` / `resepsiyon2` | `RESEPSIYON` | `/resepsiyon/bugun` |
 | `misafir01` … `misafir05` | `MISAFIR` | `/misafir/ara` |
 
-### 8.3. Depodaki Yardımcı Teknik Belgeler
+### 8.3. Depodaki Yardımcı Teknik Belgeler ve Tanıtım Videosu
 
+- **YouTube Tanıtım Videosu:** https://youtu.be/qU2_bL-3Xxk
 - [docs/OZET.md](./OZET.md) — Faz 1–4 detaylı mimari özeti ve 15 sözlü savunma sorusu/cevabı
 - [docs/PERFORMANS.md](./PERFORMANS.md) — Q1–Q6 tüm ham `EXPLAIN` / `EXPLAIN ANALYZE` çıktıları
 - [docs/otel-api.postman_collection.json](./otel-api.postman_collection.json) — 50 istekli Postman v2.1 koleksiyonu

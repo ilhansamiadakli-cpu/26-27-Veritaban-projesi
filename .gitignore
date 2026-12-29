@@ -32,3 +32,6 @@ Thumbs.db
 # Diğer
 logs/
 *.log
+
+# YouTube ham kayıt & video kurgu dosyaları
+youtube/

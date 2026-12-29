@@ -3,6 +3,7 @@
 Veritabanı Yönetim Sistemleri dersi projesi kapsamında geliştirilen, tek otel odaklı tam yığın (full-stack) rezervasyon, check-in/check-out, ek hizmet, temizlik, yönetim, grafik raporlama ve e-posta bildirim uygulaması.
 - İlhan Sami Adaklı - 455116
 - Yusuf Sercan İşci - 455142
+- **YouTube Tanıtım Videosu:** https://youtu.be/qU2_bL-3Xxk
 
 ## Öne Çıkan Özellikler
 
@@ -159,6 +160,8 @@ Tüm demo hesapların şifresi **`Sifre123!`** olarak tanımlıdır (`database/0
 
 ## Önemli Bağlantılar ve Teslim Belgeleri
 
+- **YouTube Tanıtım Videosu:** https://youtu.be/qU2_bL-3Xxk
+- **Proje Teslim Raporu (PDF):** [docs/RAPOR.pdf](docs/RAPOR.pdf)
 - **Web Arayüzü:** http://localhost:5173
 - **Swagger UI (OpenAPI):** http://localhost:8080/swagger-ui.html
 - **Mailpit Gelen Kutusu:** http://localhost:8025
